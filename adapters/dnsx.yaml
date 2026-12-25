@@ -1,0 +1,10 @@
+name: dnsx
+version: v1.3.1
+homepage: https://github.com/projectdiscovery/dnsx
+tracks: [dns]
+notes: Bruteforce with -auto-wildcard, the documented way to filter wildcards.
+run: >
+  dnsx -silent -auto-wildcard -d {domain} -w {wordlist} -r {resolvers}
+  -o {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

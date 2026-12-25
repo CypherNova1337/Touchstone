@@ -1,0 +1,9 @@
+name: dns-helix
+version: v1.0.2
+homepage: https://github.com/CypherNova1337/dns-helix
+tracks: [dns]
+notes: Permutation mode on the seeds, using the scenario wordlist.
+run: >
+  dns-helix -s {seeds} -w {wordlist} -r {resolvers} -o {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

@@ -1,0 +1,13 @@
+name: massdns
+version: v1.1.0
+homepage: https://github.com/blechschmidt/massdns
+tracks: [dns]
+notes: >
+  Raw resolution with no wildcard or poisoning checks. It's the engine
+  under puredns and shuffledns, scored here as the unfiltered baseline.
+run: >
+  sed 's/$/.{domain}/' {wordlist} > {out}/names.txt &&
+  massdns -q -r {resolvers} -t A -o S -w {out}/raw.txt {out}/names.txt &&
+  awk '$2 == "A" || $2 == "CNAME" {print $1}' {out}/raw.txt | sort -u > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

@@ -1,0 +1,12 @@
+name: alterx+dnsx
+version: alterx v0.1.0, dnsx v1.3.1
+homepage: https://github.com/projectdiscovery/alterx
+tracks: [dns]
+notes: >
+  The usual pairing: alterx builds permutations of the seeds with its
+  built-in patterns plus words from the seeds, dnsx resolves them.
+run: >
+  alterx -silent -enrich -l {seeds} -o {out}/perms.txt &&
+  dnsx -silent -auto-wildcard -l {out}/perms.txt -r {resolvers} -o {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

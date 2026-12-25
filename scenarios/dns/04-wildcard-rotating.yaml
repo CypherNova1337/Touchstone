@@ -1,0 +1,28 @@
+id: dns/wildcard-rotating
+track: dns
+title: Wildcard that answers from a pool of eight addresses.
+description: >
+  Like a CDN or load-balanced catch-all. Any filter that probes once and
+  compares against a single address lets most of the wildcard through.
+seed: 1104
+world:
+  zones:
+    - name: target.test
+      records:
+        - name: "*"
+          type: A
+          rotate: true
+          values: [198.51.100.10, 198.51.100.11, 198.51.100.12, 198.51.100.13,
+                   198.51.100.14, 198.51.100.15, 198.51.100.16, 198.51.100.17]
+        - {name: www,    type: A, value: 192.0.2.10}
+        - {name: api,    type: A, value: 192.0.2.11}
+        - {name: shop,   type: A, value: 192.0.2.12}
+        - {name: "{r0}", type: A, value: 192.0.2.13}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+input:
+  seeds: [www.target.test]
+  wordlist: lists/small.txt
+selftest:
+  - {query: zz.target.test,   via: honest, expect: any}
+  - {query: shop.target.test, via: honest, expect: 192.0.2.12}

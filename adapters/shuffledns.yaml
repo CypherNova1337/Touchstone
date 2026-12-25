@@ -1,0 +1,10 @@
+name: shuffledns
+version: v1.2.1
+homepage: https://github.com/projectdiscovery/shuffledns
+tracks: [dns]
+notes: Bruteforce mode with the scenario's honest resolver passed as trusted.
+run: >
+  shuffledns -mode bruteforce -silent -d {domain} -w {wordlist}
+  -r {resolvers} -tr {trusted} -m {tools}/massdns -o {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

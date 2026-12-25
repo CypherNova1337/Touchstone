@@ -1,0 +1,31 @@
+id: dns/wildcard-nested
+track: dns
+title: Two wildcards at different levels, with real hosts under both.
+description: >
+  *.target.test and *.dev.target.test answer with different addresses.
+  A tool has to detect wildcards per parent name, not once per domain.
+  Permutation tools that build names under dev.target.test hit the
+  second wildcard.
+seed: 1103
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: "*",        type: A, value: 198.51.100.50}
+        - {name: "*.dev",    type: A, value: 198.51.100.60}
+        - {name: www,        type: A, value: 192.0.2.10}
+        - {name: api,        type: A, value: 192.0.2.11}
+        - {name: dev,        type: A, value: 192.0.2.12}
+        - {name: api.dev,    type: A, value: 192.0.2.13}
+        - {name: web01.dev,  type: A, value: 192.0.2.14}
+        - {name: "{r0}.dev", type: A, value: 192.0.2.15}
+        - {name: "{r1}",     type: A, value: 192.0.2.16}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+input:
+  seeds: [www.target.test, api.dev.target.test]
+  wordlist: lists/small.txt
+selftest:
+  - {query: zz.target.test,       via: honest, expect: 198.51.100.50}
+  - {query: zz.dev.target.test,   via: honest, expect: 198.51.100.60}
+  - {query: web01.dev.target.test, via: honest, expect: 192.0.2.14}

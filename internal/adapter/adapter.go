@@ -1,0 +1,97 @@
+package adapter
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+)
+
+type Adapter struct {
+	Name     string   `yaml:"name"`
+	Version  string   `yaml:"version"`
+	Homepage string   `yaml:"homepage"`
+	Tracks   []string `yaml:"tracks"`
+	Image    string   `yaml:"image"` // optional; otherwise the base image with tools/bin mounted
+	Run      string   `yaml:"run"`
+	Output   Output   `yaml:"output"`
+	Timeout  string   `yaml:"timeout"`
+	Reviewed bool     `yaml:"maintainer_reviewed"`
+	Notes    string   `yaml:"notes"`
+
+	Path string `yaml:"-"`
+}
+
+type Output struct {
+	File   string `yaml:"file"`   // in {out}; empty means the tool's stdout
+	Format string `yaml:"format"` // lines (first field of each line) or jsonl
+	Field  string `yaml:"field"`  // jsonl key holding the hostname
+}
+
+func Load(path string) (*Adapter, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	a := &Adapter{}
+	dec := yaml.NewDecoder(strings.NewReader(string(raw)))
+	dec.KnownFields(true)
+	if err := dec.Decode(a); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	a.Path = path
+	if a.Name == "" {
+		a.Name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	}
+	if strings.TrimSpace(a.Run) == "" {
+		return nil, fmt.Errorf("%s: run is empty", path)
+	}
+	switch a.Output.Format {
+	case "":
+		a.Output.Format = "lines"
+	case "lines":
+	case "jsonl":
+		if a.Output.Field == "" {
+			return nil, fmt.Errorf("%s: jsonl output needs a field", path)
+		}
+	default:
+		return nil, fmt.Errorf("%s: unknown output format %q", path, a.Output.Format)
+	}
+	return a, nil
+}
+
+func (a *Adapter) TimeoutOr(def time.Duration) time.Duration {
+	if d, err := time.ParseDuration(a.Timeout); err == nil && d > 0 {
+		return d
+	}
+	return def
+}
+
+func (a *Adapter) Supports(track string) bool {
+	if len(a.Tracks) == 0 {
+		return true
+	}
+	for _, t := range a.Tracks {
+		if t == track {
+			return true
+		}
+	}
+	return false
+}
+
+// Expand fills {placeholders} in the run command.
+func (a *Adapter) Expand(vars map[string]string) (string, error) {
+	cmd := a.Run
+	for k, v := range vars {
+		cmd = strings.ReplaceAll(cmd, "{"+k+"}", v)
+	}
+	if i := strings.Index(cmd, "{"); i >= 0 {
+		if j := strings.Index(cmd[i:], "}"); j > 0 && !strings.ContainsAny(cmd[i+1:i+j], " $") {
+			return "", fmt.Errorf("%s: unknown placeholder %s", a.Name, cmd[i:i+j+1])
+		}
+	}
+	return strings.TrimSpace(cmd), nil
+}

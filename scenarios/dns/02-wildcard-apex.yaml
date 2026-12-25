@@ -1,0 +1,28 @@
+id: dns/wildcard-apex
+track: dns
+title: Wildcard on the whole zone, real hosts on their own addresses.
+description: >
+  Every name under target.test resolves. Tools that don't detect the
+  wildcard report the entire wordlist. mail shares the wildcard's address,
+  so no tool can tell it apart; it scores neither way.
+seed: 1102
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: "*",     type: A, value: 198.51.100.50}
+        - {name: www,     type: A, value: 192.0.2.10}
+        - {name: api,     type: A, value: 192.0.2.11}
+        - {name: portal,  type: A, value: 192.0.2.12}
+        - {name: "{r0}",  type: A, value: 192.0.2.13}
+        - {name: mail,    type: A, value: 198.51.100.50}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+input:
+  seeds: [www.target.test]
+  wordlist: lists/small.txt
+truth:
+  ignore: [mail]
+selftest:
+  - {query: zz-anything.target.test, via: honest, expect: 198.51.100.50}
+  - {query: api.target.test,         via: honest, expect: 192.0.2.11}

@@ -1,0 +1,58 @@
+# Writing adapters
+
+An adapter tells touchstone how to start a tool and where to find its answers.
+
+```yaml
+name: puredns
+version: v2.1.1
+homepage: https://github.com/d3mondev/puredns
+tracks: [dns]
+notes: Default settings, with the scenario's honest resolver passed as trusted.
+run: >
+  puredns bruteforce {wordlist} {domain} -q
+  -r {resolvers} --resolvers-trusted {trusted} --bin {tools}/massdns
+  -w {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m
+```
+
+`run` goes through `sh -c`, so pipes and `&&` work. Placeholders:
+
+| Placeholder | What it is |
+|---|---|
+| `{domain}` | the domain under test |
+| `{seeds}` | file of known hostnames, one per line |
+| `{wordlist}` | file of words, one per line |
+| `{resolvers}` | file of resolver IPs the tool should use |
+| `{trusted}` | file of resolver IPs that are known to be honest |
+| `{resolver}` | the first trusted resolver, for tools that take one IP |
+| `{out}` | writable folder; the working directory |
+| `{in}` | folder holding the input files |
+| `{tools}` | folder of tool binaries, also on `PATH` |
+
+## Output
+
+`format: lines` takes the first whitespace-separated field of each line,
+so `www.target.test. A 192.0.2.1` and `www.target.test [A] [192.0.2.1]`
+both work. `format: jsonl` reads one JSON object per line and takes the
+key named in `field`. Leave `file` out to read the tool's stdout instead.
+
+Names are lowercased, and trailing dots, schemes, ports and paths are
+dropped before scoring, so tools don't lose points for formatting.
+
+## Where the tool runs
+
+By default the command runs in the base image (`debian:bookworm-slim`)
+with `tools/bin` mounted at `/opt/tools` and on `PATH`. Build static
+linux binaries into `tools/bin` (see `scripts/install-tools.sh`). If a
+tool needs its own environment, set `image:` to an image that has it.
+
+With `-local`, the command runs on your machine instead, with `tools/bin`
+put first on `PATH`.
+
+## Being fair
+
+Use the settings a careful user would pick from the tool's own docs, and
+say so in `notes`. If you maintain a tool and think its adapter is wrong,
+open an issue or send a fix. Once you've checked it, set
+`maintainer_reviewed: true`; scorecards mark unreviewed adapters.

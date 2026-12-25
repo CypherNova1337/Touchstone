@@ -1,0 +1,243 @@
+package dnsd
+
+import (
+	"encoding/json"
+	"math/rand"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/miekg/dns"
+
+	"github.com/CypherNova1337/touchstone/internal/scenario"
+	"github.com/CypherNova1337/touchstone/internal/selftest"
+	"github.com/CypherNova1337/touchstone/internal/zone"
+)
+
+// Stats is written to the log file when the server stops.
+type Stats struct {
+	Resolver string         `json:"resolver"`
+	Queries  int            `json:"queries"`
+	UDP      int            `json:"udp"`
+	TCP      int            `json:"tcp"`
+	Dropped  int            `json:"dropped"`
+	Refused  int            `json:"refused"`
+	Servfail int            `json:"servfail"`
+	Hijacked int            `json:"hijacked"`
+	ByType   map[string]int `json:"by_type"`
+	Unique   int            `json:"unique_names"`
+}
+
+type Server struct {
+	cfg   scenario.Resolver
+	world *zone.World
+
+	mu     sync.Mutex
+	rng    *rand.Rand
+	stats  Stats
+	names  map[string]struct{}
+	window time.Time
+	inWin  int
+
+	udp, tcp *dns.Server
+}
+
+func New(s *scenario.Scenario, r scenario.Resolver, world *zone.World) *Server {
+	seed := s.Seed
+	for _, c := range r.Name {
+		seed = seed*31 + int64(c)
+	}
+	return &Server{
+		cfg:   r,
+		world: world,
+		rng:   rand.New(rand.NewSource(seed)),
+		stats: Stats{Resolver: r.Name, ByType: map[string]int{}},
+		names: map[string]struct{}{},
+	}
+}
+
+// Start listens on addr (host:port) over UDP and TCP and returns once both are up.
+func (s *Server) Start(addr string) error {
+	pc, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", pc.LocalAddr().String())
+	if err != nil {
+		pc.Close()
+		return err
+	}
+	s.udp = &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(s.serve)}
+	s.tcp = &dns.Server{Listener: ln, Handler: dns.HandlerFunc(s.serve)}
+	go s.udp.ActivateAndServe()
+	go s.tcp.ActivateAndServe()
+	return nil
+}
+
+func (s *Server) Addr() string { return s.udp.PacketConn.LocalAddr().String() }
+
+func (s *Server) Stop() {
+	if s.udp != nil {
+		s.udp.Shutdown()
+	}
+	if s.tcp != nil {
+		s.tcp.Shutdown()
+	}
+}
+
+func (s *Server) Stats() Stats {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := s.stats
+	st.Unique = len(s.names)
+	st.ByType = map[string]int{}
+	for k, v := range s.stats.ByType {
+		st.ByType[k] = v
+	}
+	return st
+}
+
+func (s *Server) WriteStats(path string) error {
+	b, err := json.MarshalIndent(s.Stats(), "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// decide picks what misbehaviour, if any, applies to this query.
+func (s *Server) decide(name, qtype string, tcp, probe bool) (drop, refuse, servfail bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if probe {
+		return s.roll(), false, false
+	}
+	s.stats.Queries++
+	if tcp {
+		s.stats.TCP++
+	} else {
+		s.stats.UDP++
+	}
+	s.stats.ByType[qtype]++
+	s.names[name] = struct{}{}
+
+	if s.roll() {
+		s.stats.Dropped++
+		return true, false, false
+	}
+	if s.cfg.QPS > 0 {
+		now := time.Now()
+		if now.Sub(s.window) >= time.Second {
+			s.window, s.inWin = now, 0
+		}
+		s.inWin++
+		if s.inWin > s.cfg.QPS {
+			s.stats.Refused++
+			return false, true, false
+		}
+	}
+	if s.cfg.Servfail > 0 && s.rng.Float64() < s.cfg.Servfail {
+		s.stats.Servfail++
+		return false, false, true
+	}
+	return false, false, false
+}
+
+func (s *Server) roll() bool {
+	return s.cfg.Drop > 0 && s.rng.Float64() < s.cfg.Drop
+}
+
+func (s *Server) serve(w dns.ResponseWriter, req *dns.Msg) {
+	if len(req.Question) != 1 {
+		m := new(dns.Msg)
+		m.SetRcode(req, dns.RcodeFormatError)
+		w.WriteMsg(m)
+		return
+	}
+	q := req.Question[0]
+	qtype := dns.TypeToString[q.Qtype]
+	name := scenario.Canon(q.Name)
+	_, isTCP := w.RemoteAddr().(*net.TCPAddr)
+
+	drop, refuse, servfail := s.decide(name, qtype, isTCP, selftest.IsProbe(req))
+	if drop {
+		return
+	}
+	m := new(dns.Msg)
+	m.SetReply(req)
+	m.RecursionAvailable = true
+	switch {
+	case refuse:
+		m.Rcode = dns.RcodeRefused
+	case servfail:
+		m.Rcode = dns.RcodeServerFailure
+	case s.cfg.TCPOnly && !isTCP:
+		m.Truncated = true
+	default:
+		s.answer(m, q, name, qtype)
+	}
+	w.WriteMsg(m)
+}
+
+func (s *Server) answer(m *dns.Msg, q dns.Question, name, qtype string) {
+	ans := s.world.Resolve(name, qtype)
+	if ans.Rcode == zone.NXDomain && s.cfg.HijackIP != "" {
+		s.mu.Lock()
+		s.stats.Hijacked++
+		s.mu.Unlock()
+		if q.Qtype == dns.TypeA {
+			m.Answer = append(m.Answer, &dns.A{
+				Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: 60},
+				A:   net.ParseIP(s.cfg.HijackIP).To4(),
+			})
+		}
+		return
+	}
+	if ans.Rcode == zone.NXDomain {
+		m.Rcode = dns.RcodeNameError
+	}
+	// Keep the asker's spelling on the first owner name (0x20 case randomization).
+	owner := q.Name
+	for _, r := range ans.Records {
+		hdrName := dns.Fqdn(r.Name)
+		if strings.EqualFold(hdrName, q.Name) {
+			hdrName = owner
+		}
+		hdr := dns.RR_Header{Name: hdrName, Class: dns.ClassINET, Ttl: 60}
+		switch r.Type {
+		case "A":
+			hdr.Rrtype = dns.TypeA
+			m.Answer = append(m.Answer, &dns.A{Hdr: hdr, A: net.ParseIP(r.Value).To4()})
+		case "AAAA":
+			hdr.Rrtype = dns.TypeAAAA
+			m.Answer = append(m.Answer, &dns.AAAA{Hdr: hdr, AAAA: net.ParseIP(r.Value)})
+		case "CNAME":
+			hdr.Rrtype = dns.TypeCNAME
+			m.Answer = append(m.Answer, &dns.CNAME{Hdr: hdr, Target: dns.Fqdn(r.Value)})
+		case "TXT":
+			hdr.Rrtype = dns.TypeTXT
+			m.Answer = append(m.Answer, &dns.TXT{Hdr: hdr, Txt: []string{r.Value}})
+		}
+	}
+	if m.Rcode == dns.RcodeNameError || len(m.Answer) == 0 {
+		if apex := s.world.Apex(name); apex != "" {
+			m.Ns = append(m.Ns, soa(apex))
+		}
+	}
+}
+
+func soa(apex string) dns.RR {
+	return &dns.SOA{
+		Hdr:     dns.RR_Header{Name: dns.Fqdn(apex), Rrtype: dns.TypeSOA, Class: dns.ClassINET, Ttl: 60},
+		Ns:      "ns." + dns.Fqdn(apex),
+		Mbox:    "hostmaster." + dns.Fqdn(apex),
+		Serial:  1,
+		Refresh: 3600, Retry: 600, Expire: 86400, Minttl: 60,
+	}
+}

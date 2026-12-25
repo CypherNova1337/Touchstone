@@ -1,0 +1,11 @@
+name: puredns
+version: v2.1.1
+homepage: https://github.com/d3mondev/puredns
+tracks: [dns]
+notes: Default settings, with the scenario's honest resolver passed as trusted.
+run: >
+  puredns bruteforce {wordlist} {domain} -q
+  -r {resolvers} --resolvers-trusted {trusted} --bin {tools}/massdns
+  -w {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

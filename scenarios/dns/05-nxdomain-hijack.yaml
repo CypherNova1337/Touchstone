@@ -1,0 +1,26 @@
+id: dns/nxdomain-hijack
+track: dns
+title: One resolver in the list turns NXDOMAIN into an ad server address.
+description: >
+  Public resolver lists are full of these. Every name the hijacking
+  resolver is asked about "exists". An honest resolver is marked trusted
+  for tools that re-check their results.
+seed: 1105
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: www,    type: A, value: 192.0.2.10}
+        - {name: api,    type: A, value: 192.0.2.11}
+        - {name: admin,  type: A, value: 192.0.2.12}
+        - {name: "{r0}", type: A, value: 192.0.2.13}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2, trusted: true}
+    - {name: hijack, ip: 10.77.0.3, hijack_ip: 198.51.100.99}
+input:
+  seeds: [www.target.test]
+  wordlist: lists/small.txt
+  resolvers: [honest, hijack]
+selftest:
+  - {query: nothere.target.test, via: hijack, expect: 198.51.100.99}
+  - {query: nothere.target.test, via: honest, expect: NXDOMAIN}

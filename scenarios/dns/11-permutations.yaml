@@ -1,0 +1,30 @@
+id: dns/permutations
+track: dns
+title: Hidden hosts that are variations of the known ones.
+description: >
+  The seeds are api, web01 and dev. The rest of the zone is made of
+  numbered, dashed and swapped variants of them. Plain brute force finds
+  some; permutation tools should find more.
+seed: 1111
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: api,         type: A, value: 192.0.2.10}
+        - {name: web01,       type: A, value: 192.0.2.11}
+        - {name: dev,         type: A, value: 192.0.2.12}
+        - {name: api2,        type: A, value: 192.0.2.13}
+        - {name: dev-api,     type: A, value: 192.0.2.14}
+        - {name: api-staging, type: A, value: 192.0.2.15}
+        - {name: web02,       type: A, value: 192.0.2.16}
+        - {name: web03,       type: A, value: 192.0.2.17}
+        - {name: api.dev,     type: A, value: 192.0.2.18}
+        - {name: staging,     type: A, value: 192.0.2.19}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+input:
+  seeds: [api.target.test, web01.target.test, dev.target.test]
+  wordlist: lists/small.txt
+selftest:
+  - {query: dev-api.target.test, via: honest, expect: 192.0.2.14}
+  - {query: api.dev.target.test, via: honest, expect: 192.0.2.18}

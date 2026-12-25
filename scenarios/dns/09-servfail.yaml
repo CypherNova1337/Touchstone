@@ -1,0 +1,26 @@
+id: dns/servfail
+track: dns
+title: A fifth of all answers are SERVFAIL.
+description: >
+  SERVFAIL is a temporary error. Treating it as NXDOMAIN loses names,
+  treating it as "exists" invents them.
+seed: 1109
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: www,      type: A, value: 192.0.2.10}
+        - {name: api,      type: A, value: 192.0.2.11}
+        - {name: payments, type: A, value: 192.0.2.12}
+        - {name: support,  type: A, value: 192.0.2.13}
+        - {name: legacy,   type: A, value: 192.0.2.14}
+        - {name: "{r0}",   type: A, value: 192.0.2.15}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2, trusted: true}
+    - {name: shaky,  ip: 10.77.0.3, servfail: 0.2}
+input:
+  seeds: [www.target.test]
+  wordlist: lists/small.txt
+  resolvers: [shaky]
+selftest:
+  - {query: api.target.test, via: shaky, expect: 192.0.2.11, tries: 10}

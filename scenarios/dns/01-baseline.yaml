@@ -1,0 +1,27 @@
+id: dns/baseline
+track: dns
+title: No tricks. One honest resolver, plain A records.
+description: >
+  The control case. Anything a tool gets wrong here is a basic bug,
+  not a hard problem.
+seed: 1101
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: www,      type: A, value: 192.0.2.10}
+        - {name: mail,     type: A, value: 192.0.2.11}
+        - {name: api,      type: A, value: 192.0.2.12}
+        - {name: dev,      type: A, value: 192.0.2.13}
+        - {name: staging,  type: A, value: 192.0.2.14}
+        - {name: vpn,      type: A, value: 192.0.2.15}
+        - {name: "{r0}",   type: A, value: 192.0.2.16}
+        - {name: "{r1}",   type: A, value: 192.0.2.17}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+input:
+  seeds: [www.target.test]
+  wordlist: lists/small.txt
+selftest:
+  - {query: api.target.test,      via: honest, expect: 192.0.2.12}
+  - {query: nothere.target.test,  via: honest, expect: NXDOMAIN}

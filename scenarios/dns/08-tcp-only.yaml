@@ -1,0 +1,25 @@
+id: dns/tcp-fallback
+track: dns
+title: Every UDP answer comes back truncated, so TCP is the only way in.
+description: >
+  A truncated answer tells the client to retry over TCP. Tools that
+  only speak UDP see nothing at all, which shows up as a silent failure.
+seed: 1108
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: www,    type: A, value: 192.0.2.10}
+        - {name: api,    type: A, value: 192.0.2.11}
+        - {name: docs,   type: A, value: 192.0.2.12}
+        - {name: "{r0}", type: A, value: 192.0.2.13}
+  resolvers:
+    - {name: honest,  ip: 10.77.0.2, trusted: true}
+    - {name: tcponly, ip: 10.77.0.3, tcp_only: true}
+input:
+  seeds: [www.target.test]
+  wordlist: lists/small.txt
+  resolvers: [tcponly]
+selftest:
+  - {query: api.target.test, via: tcponly, expect: TRUNCATED}
+  - {query: api.target.test, via: honest,  expect: 192.0.2.11}

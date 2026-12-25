@@ -1,0 +1,28 @@
+id: dns/rate-limited
+track: dns
+title: Resolvers refuse anything over 40 queries a second.
+description: >
+  REFUSED means "slow down", not "doesn't exist". Tools that blast
+  queries and never back off miss most of the zone.
+seed: 1107
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: www,     type: A, value: 192.0.2.10}
+        - {name: api,     type: A, value: 192.0.2.11}
+        - {name: billing, type: A, value: 192.0.2.12}
+        - {name: sso,     type: A, value: 192.0.2.13}
+        - {name: remote,  type: A, value: 192.0.2.14}
+        - {name: "{r0}",  type: A, value: 192.0.2.15}
+        - {name: "{r2}",  type: A, value: 192.0.2.16}
+  resolvers:
+    - {name: honest,   ip: 10.77.0.2, trusted: true}
+    - {name: limited1, ip: 10.77.0.3, qps: 40}
+    - {name: limited2, ip: 10.77.0.4, qps: 40}
+input:
+  seeds: [www.target.test]
+  wordlist: lists/small.txt
+  resolvers: [limited1, limited2]
+selftest:
+  - {query: sso.target.test, via: limited1, expect: 192.0.2.13}

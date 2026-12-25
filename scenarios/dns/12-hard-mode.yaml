@@ -1,0 +1,32 @@
+id: dns/hard-mode
+track: dns
+title: Everything at once, like a real target with a bad resolver list.
+description: >
+  Apex and nested wildcards, a hijacking resolver and a flaky one in
+  the input list, real hosts hidden among them.
+seed: 1112
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: "*",          type: A, value: 198.51.100.50}
+        - {name: "*.internal", type: A, value: 198.51.100.70}
+        - {name: www,          type: A, value: 192.0.2.10}
+        - {name: api,          type: A, value: 192.0.2.11}
+        - {name: internal,     type: A, value: 192.0.2.12}
+        - {name: db.internal,  type: A, value: 192.0.2.13}
+        - {name: api2,         type: A, value: 192.0.2.14}
+        - {name: "{r0}",       type: A, value: 192.0.2.15}
+        - {name: status,       type: CNAME, value: www}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2, trusted: true}
+    - {name: hijack, ip: 10.77.0.3, hijack_ip: 198.51.100.99}
+    - {name: flaky,  ip: 10.77.0.4, drop: 0.2}
+input:
+  seeds: [www.target.test, api.target.test]
+  wordlist: lists/small.txt
+  resolvers: [honest, hijack, flaky]
+selftest:
+  - {query: zz.internal.target.test, via: honest, expect: 198.51.100.70}
+  - {query: zz.target.test,          via: honest, expect: 198.51.100.50}
+  - {query: nothere.other.test,      via: hijack, expect: 198.51.100.99}

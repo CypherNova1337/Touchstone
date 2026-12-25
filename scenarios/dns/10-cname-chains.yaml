@@ -1,0 +1,29 @@
+id: dns/cname-chains
+track: dns
+title: Names that only resolve through CNAME chains.
+description: >
+  www and static reach an address through two or three CNAMEs.
+  assets points at a host that doesn't exist (a dangling CNAME): it
+  doesn't resolve, so it scores neither way.
+seed: 1110
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: www,      type: CNAME, value: edge}
+        - {name: edge,     type: CNAME, value: pop1.cdn}
+        - {name: pop1.cdn, type: A,     value: 192.0.2.40}
+        - {name: static,   type: CNAME, value: www}
+        - {name: api,      type: A,     value: 192.0.2.11}
+        - {name: assets,   type: CNAME, value: gone.cloud.example.}
+        - {name: "{r0}",   type: CNAME, value: api}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+input:
+  seeds: [api.target.test]
+  wordlist: lists/small.txt
+truth:
+  ignore: [assets, pop1.cdn]
+selftest:
+  - {query: static.target.test, via: honest, expect: 192.0.2.40}
+  - {query: assets.target.test, via: honest, expect: NXDOMAIN}
