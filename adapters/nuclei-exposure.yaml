@@ -1,0 +1,12 @@
+name: nuclei-exposure
+version: v3.11.1, templates v10.5.4
+homepage: https://github.com/projectdiscovery/nuclei
+tracks: [exposure]
+notes: >
+  Every template under http/exposures, plus the Apache server-status and
+  Spring actuator env templates, with nuclei's default settings.
+run: >
+  nuclei -l {targets} -t {tools}/nuclei-templates/http/exposures/ -t {tools}/nuclei-templates/http/misconfiguration/apache/apache-server-status.yaml
+  -t {tools}/nuclei-templates/http/misconfiguration/springboot/springboot-env.yaml -duc -nc -silent -sr -ni -jsonl -o {out}/nuclei.jsonl
+output: {file: nuclei.jsonl, format: jsonl, field: matched-at}
+timeout: 10m

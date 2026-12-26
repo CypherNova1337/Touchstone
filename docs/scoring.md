@@ -117,6 +117,21 @@ Recall in parameter categories is measured against a deliberately short
 list of names. A collection that lists more names loses nothing for it,
 since extra names don't appear in the corpus.
 
+## Exposure worlds
+
+Reported URLs are reduced to a host and a path, with repeated slashes
+merged. A path that serves an exposure the host really has is found, once
+per kind however many of its paths are reported; `env-example` is
+neutral. Anything else on a known host is wrong, named after the host's
+catch-all (`catch-all-spa`, `catch-all-ok`, ...) or `not-exposed`.
+
+## Takeover worlds
+
+Each reported name is resolved through the world's zones. It is found
+when it lands on a hosting platform that hasn't claimed it, and wrong
+otherwise: `claimed`, `quote`, `catch-all-json-404`, the host's role, or
+`out-of-scope` for names that weren't targets.
+
 ## Metrics
 
 | Metric | Definition |

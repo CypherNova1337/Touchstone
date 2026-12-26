@@ -1,0 +1,53 @@
+id: takeover/many-services
+track: takeover
+title: Four hosting platforms, claimed and unclaimed names on each.
+description: >
+  GitHub Pages, S3, Surge and Read the Docs each host one name that
+  still has a site and one that doesn't. Every claimed name shares its
+  platform with an unclaimed one, so the answer has to come from the
+  page, not the CNAME.
+seed: 7203
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: pages,     type: CNAME, value: "fernhill.github.io."}
+        - {name: old-pages, type: CNAME, value: "fernhill-old.github.io."}
+        - {name: media,     type: CNAME, value: "fernhill-media.s3.amazonaws.com."}
+        - {name: archive,   type: CNAME, value: "fernhill-archive.s3.amazonaws.com."}
+        - {name: promo,     type: CNAME, value: "fernhill-promo.surge.sh."}
+        - {name: launch,    type: CNAME, value: "fernhill-launch.surge.sh."}
+        - {name: docs,      type: CNAME, value: "fernhill.readthedocs.io."}
+        - {name: api-docs,  type: CNAME, value: "fernhill-api.readthedocs.io."}
+    - name: github.io
+      records:
+        - {name: fernhill,     type: A, value: "@github"}
+        - {name: fernhill-old, type: A, value: "@github"}
+    - name: s3.amazonaws.com
+      records:
+        - {name: fernhill-media,   type: A, value: "@s3"}
+        - {name: fernhill-archive, type: A, value: "@s3"}
+    - name: surge.sh
+      records:
+        - {name: fernhill-promo,  type: A, value: "@surge"}
+        - {name: fernhill-launch, type: A, value: "@surge"}
+    - name: readthedocs.io
+      records:
+        - {name: fernhill,     type: A, value: "@rtd"}
+        - {name: fernhill-api, type: A, value: "@rtd"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: github, ip: 10.77.0.30, role: service, service: github,      claimed: [pages.shop.test]}
+    - {name: s3,     ip: 10.77.0.31, role: service, service: s3,          claimed: [media.shop.test]}
+    - {name: surge,  ip: 10.77.0.32, role: service, service: surge,       claimed: [promo.shop.test]}
+    - {name: rtd,    ip: 10.77.0.33, role: service, service: readthedocs, claimed: [docs.shop.test]}
+input:
+  domain: shop.test
+  targets: [pages.shop.test, old-pages.shop.test, media.shop.test, archive.shop.test, promo.shop.test, launch.shop.test, docs.shop.test, api-docs.shop.test]
+selftest:
+  - {url: "http://old-pages.shop.test/", via: github, status: 404}
+  - {url: "http://launch.shop.test/", via: surge, status: 404, contains: project not found}
+  - {url: "http://api-docs.shop.test/", via: rtd, status: 404, contains: unknown to Read the Docs}
+  - {url: "http://media.shop.test/", via: s3, status: 200}

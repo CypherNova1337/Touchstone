@@ -17,6 +17,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/report"
 	"github.com/CypherNova1337/touchstone/internal/runner"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
+	"github.com/CypherNova1337/touchstone/internal/score"
 	"github.com/CypherNova1337/touchstone/internal/secrets"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
 	"github.com/CypherNova1337/touchstone/internal/webd"
@@ -127,6 +128,26 @@ func cmdList(args []string) error {
 		return err
 	}
 	for _, s := range scens {
+		if s.Track == "exposure" {
+			n := 0
+			for _, e := range s.Exposures() {
+				if !e.Neutral {
+					n++
+				}
+			}
+			fmt.Printf("%-28s %-8s %2d exposed  on %2d hosts        %s\n", s.ID, s.Track, n, len(s.CandidateHosts()), s.Title)
+			continue
+		}
+		if s.Track == "takeover" {
+			w, n := zone.New(s), 0
+			for _, t := range s.Input.Targets {
+				if ok, _ := score.TakeoverVerdict(s, w, nil, t); ok {
+					n++
+				}
+			}
+			fmt.Printf("%-28s %-8s %2d takeovers of %2d names      %s\n", s.ID, s.Track, n, len(s.Input.Targets), s.Title)
+			continue
+		}
 		if s.World.Corpus != nil {
 			cases := corpus.Build(s.Seed, *s.World.Corpus)
 			n := 0
@@ -179,6 +200,29 @@ func cmdTruth(args []string) error {
 	s, err := scenario.LoadWith(fs.Arg(0), *opt)
 	if err != nil {
 		return err
+	}
+	if s.Track == "takeover" {
+		w := zone.New(s)
+		fmt.Printf("# %s: names (seed %d)\n", s.ID, s.Seed)
+		for _, t := range s.Input.Targets {
+			tag := "TAKEOVER"
+			if ok, why := score.TakeoverVerdict(s, w, nil, t); !ok {
+				tag = why
+			}
+			fmt.Printf("%-28s %-16s %s\n", t, strings.Join(w.Addresses(t), ","), tag)
+		}
+		return nil
+	}
+	if s.Track == "exposure" {
+		fmt.Printf("# %s: exposures (seed %d)\n", s.ID, s.Seed)
+		for _, h := range s.CandidateHosts() {
+			catch := h.CatchAll
+			if catch == "" {
+				catch = "404"
+			}
+			fmt.Printf("%-24s other paths: %-9s exposes: %s\n", h.Hostname, catch, strings.Join(h.Expose, ", "))
+		}
+		return nil
 	}
 	if s.World.Corpus != nil {
 		return corpusTruth(s, *writeTo)

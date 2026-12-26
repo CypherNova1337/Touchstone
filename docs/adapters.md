@@ -35,6 +35,7 @@ timeout: 5m
 | `{collector}` | OAST worlds: the callback server's URL, for `interactsh-client -s` |
 | `{track}` | the scenario's track, for tools that pick a check per run |
 | `{files}` | secrets and patterns worlds: the folder holding the world's files |
+| `{hosts}` | exposure and takeover worlds: file of target hostnames, one per line |
 | `{category}` | patterns worlds: the category under test, like `redirect` or `aws-keys` |
 
 ## Output

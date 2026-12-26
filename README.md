@@ -44,7 +44,10 @@ split responses, and proxies that drop headers when asked. For secret
 scanners: 3 MB single-line bundles and source maps with live-format keys
 buried among example keys, hashes and placeholders. For gf pattern
 collections: corpora where every line is known to be a match or a near
-miss. Touchstone runs a
+miss. For exposure scanners: real .git folders, .env files, phpinfo and
+actuator endpoints behind servers that answer 200 to everything. For
+takeover scanners: dangling CNAMEs to GitHub Pages, S3, Surge and Read
+the Docs, next to error pages that only look unclaimed. Touchstone runs a
 tool inside each world on a sealed Docker network, grades every answer,
 and tells you exactly what it got wrong and why.
 
@@ -132,7 +135,7 @@ On macOS, build a linux copy for the range containers and pass it with
 
 ## Scenarios
 
-Sixty-two worlds ship today in eight tracks. `touchstone list` prints
+Seventy worlds ship today in ten tracks. `touchstone list` prints
 them, and `touchstone truth FILE` prints a DNS world's answer key.
 
 ### DNS: subdomain brute force and permutation
@@ -237,6 +240,31 @@ and plain English.
 | `patterns/redirect`, `ssrf`, `lfi`, `rce`, `ssti`, `idor` | Parameter names, against names that only end the same way, and the same words in paths and values |
 | `patterns/aws-keys`, `github`, `gitlab`, `slack-token`, `slack-webhook`, `stripe`, `google-api`, `sendgrid`, `npm`, `jwt`, `private-key` | Tokens in JavaScript, JSON, env files, query strings and on their own, against decoys |
 
+### Exposures: files and endpoints that shouldn't be public
+
+Each host exposes real-format files, or nothing, and answers every other
+path the way a common kind of server does. Scored per host and kind.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `exposure/basic` | `.git/config` and `.env` on a dev box, a site that 404s, and a `.env.example` that scores neutral |
+| `exposure/soft-404` | A single-page app, a health check, empty 200s and a login wall, plus one host with phpinfo and a SQL dump |
+| `exposure/frameworks` | Spring `/actuator/env`, Apache `server-status`, `.DS_Store`, a listed backup folder, and an nginx that blocks dotfiles |
+| `exposure/hard-mode` | Real exposures on the very hosts that answer everything else with a catch-all |
+
+### Takeovers: subdomains pointing at nothing
+
+The tool gets a list of subdomains and has to say which ones anyone could
+claim. Every world has DNS for the hosting platforms, so the CNAME chain
+is real.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `takeover/basic` | A GitHub Pages CNAME to a deleted site, beside one that still exists |
+| `takeover/fingerprint-decoys` | A help article quoting GitHub's error, an API whose 404 says "project not found", and one deleted S3 bucket |
+| `takeover/many-services` | GitHub Pages, S3, Surge and Read the Docs, each with a claimed and an unclaimed name |
+| `takeover/hard-mode` | Two takeovers among quotes, look-alike 404s and a claimed project |
+
 ## Tools
 
 | Adapter | Tool | Mode |
@@ -263,6 +291,10 @@ and plain English.
 | `gf-examples` | [gf](https://github.com/tomnomnom/gf) examples | the patterns that ship with gf |
 | `nuclei-cors` | [nuclei](https://github.com/projectdiscovery/nuclei) v3.11.1, templates v10.5.4 | the generic `cors-misconfig` template |
 | `nuclei-crlf` | nuclei v3.11.1, templates v10.5.4 | the generic CRLF template, then DAST parameter fuzzing |
+| `nuclei-exposure` | nuclei v3.11.1, templates v10.5.4 | every `http/exposures` template, plus server-status and actuator env |
+| `status-200` | curl | the naive baseline: any well-known path that answers 200 |
+| `nuclei-takeover` | nuclei v3.11.1, templates v10.5.4 | every `http/takeovers` template |
+| `fingerprint-grep` | curl + grep | the hand-written baseline: grep each page for known unclaimed-page text |
 | `nuclei-oast` | nuclei v3.11.1, templates v10.5.4 | out-of-band header, parameter and request templates, then DAST blind SSRF, against the world's collector |
 
 Each adapter is a short YAML file that says how to start the tool and
@@ -277,7 +309,7 @@ covered in [docs/adapters.md](docs/adapters.md).
 |---|---|
 | Precision | How many reported names are real |
 | Recall | How many real names were reported |
-| Wrong, by cause | DNS: wildcard, hijacked, no-address, nonexistent, out-of-scope. Web: the decoy's kind (lookalike, redirect, cors-strict, reflect, …). Secrets: which decoy, or not a secret at all |
+| Wrong, by cause | DNS: wildcard, hijacked, no-address, nonexistent, out-of-scope. Web: the decoy's kind (lookalike, redirect, cors-strict, reflect, …). Exposures: the catch-all that fooled it. Takeovers: claimed, quote, look-alike 404. Secrets: which decoy, or not a secret at all |
 | Silent failures | Exited cleanly with nothing to show while there was something to find, or never sent a query |
 | Queries per find | Total queries the resolvers saw ÷ real names found |
 | Off-target queries | Queries for names outside the target domain |
@@ -345,7 +377,7 @@ regressions against your main branch.
 | `touchstone diff OLD NEW` | Pair-by-pair changes between two result folders; exits 3 on a regression |
 | `touchstone report [-rescore] DIR` | Rebuild scorecards, optionally re-grading every run from its saved output |
 | `touchstone list` | The scenario catalogue |
-| `touchstone truth FILE` | A world's answer key; `-files DIR` writes a secrets or patterns world's files out |
+| `touchstone truth FILE` | A world's answer key: names, hosts, exposures, takeovers or planted values; `-files DIR` writes a secrets or patterns world's files out |
 | `touchstone selftest [PATH]` | Check worlds behave as written |
 | `touchstone serve FILE` | Run a world's resolvers on loopback so you can poke at it with `dig` |
 
@@ -364,7 +396,8 @@ sealed and needs permission to bind port 53.
 - [x] **0.5** Web misconfiguration tracks (CORS, CRLF, hop-by-hop) and a secrets track: bundles, source maps, env files
 - [x] **0.6** Known-answer tests for gf pattern collections
 - [x] **0.7** Nuclei templates against the web and OAST worlds
-- [ ] **0.8** Nuclei templates for exposed panels, files and takeovers, with their own worlds
+- [x] **0.8** Exposure and takeover tracks, with nuclei and baseline adapters
+- [ ] **0.9** Holdout seeds and a public scorecard page per release
 - [ ] **1.0** Frozen scenario format, holdout seeds, first public scorecard with maintainer-reviewed adapters
 
 ## FAQ

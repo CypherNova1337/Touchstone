@@ -214,6 +214,10 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Server", "nginx")
+	// Like nginx's default merge_slashes, so /x and //x are the same file.
+	for strings.Contains(r.URL.Path, "//") {
+		r.URL.Path = strings.ReplaceAll(r.URL.Path, "//", "/")
+	}
 	host := r.Host
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
@@ -222,7 +226,19 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	if s.handleOAST(w, r) {
 		return
 	}
+	if len(s.cfg.Expose) > 0 && s.serveExposure(w, r) {
+		return
+	}
+	if s.serveCatchAll(w, r) {
+		return
+	}
 	switch s.cfg.Role {
+	case "service":
+		s.serveService(w, r)
+		return
+	case "quote":
+		s.serveQuote(w, r)
+		return
 	case "cors":
 		s.handleCORS(w, r)
 		return

@@ -1,0 +1,32 @@
+id: exposure/frameworks
+track: exposure
+title: Framework and server endpoints left open.
+description: >
+  Spring's /actuator/env, Apache's server-status, a .DS_Store and a
+  backup folder with directory listing, spread over three hosts. A
+  fourth host blocks every dotfile with 403, the way nginx does when
+  someone remembered to.
+seed: 7103
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: orders, type: A, value: "@orders"}
+        - {name: www,    type: A, value: "@www"}
+        - {name: files,  type: A, value: "@files"}
+        - {name: shop,   type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: orders, ip: 10.77.0.20, role: app, hostname: orders.shop.test, expose: [actuator]}
+    - {name: www,    ip: 10.77.0.21, role: app, hostname: www.shop.test,    expose: [server-status, ds-store]}
+    - {name: files,  ip: 10.77.0.22, role: app, hostname: files.shop.test,  expose: [listing]}
+    - {name: shop,   ip: 10.77.0.23, role: app, hostname: shop.shop.test,   catch_all: deny}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://orders.shop.test/actuator/env", via: orders, status: 200, contains: activeProfiles, expect_header: "Content-Type: application/vnd.spring-boot.actuator"}
+  - {url: "http://www.shop.test/server-status", via: www, status: 200, contains: Apache Server Status}
+  - {url: "http://files.shop.test/backup/", via: files, status: 200, contains: Index of /backup}
+  - {url: "http://shop.shop.test/.git/config", via: shop, status: 403}

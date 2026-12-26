@@ -85,6 +85,12 @@ func Normalize(s string) string {
 
 // Score grades names reported by a tool against the scenario's world.
 func Score(s *scenario.Scenario, w *zone.World, reported []string) Result {
+	switch s.Track {
+	case "exposure":
+		return scoreExposure(s, reported)
+	case "takeover":
+		return scoreTakeover(s, w, reported)
+	}
 	if s.World.Corpus != nil {
 		return scoreCorpus(s, reported)
 	}

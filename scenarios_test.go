@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/CypherNova1337/touchstone/internal/scenario"
+	"github.com/CypherNova1337/touchstone/internal/score"
 	"github.com/CypherNova1337/touchstone/internal/secrets"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
 	"github.com/CypherNova1337/touchstone/internal/world"
@@ -61,6 +62,28 @@ func TestScenariosSelfTest(t *testing.T) {
 					t.Errorf("%s: %s", s.ID, r)
 				}
 			}
+		}
+		if s.Track == "exposure" || s.Track == "takeover" {
+			// Something to find, and the scorer must agree when it's all reported.
+			var all []string
+			for _, e := range s.Exposures() {
+				for p, k := range scenario.ExposurePaths {
+					if k == e.Kind {
+						all = append(all, "http://"+e.Host.Hostname+p)
+					}
+				}
+			}
+			w := zone.New(s)
+			for _, n := range s.Input.Targets {
+				if ok, _ := score.TakeoverVerdict(s, w, nil, n); ok {
+					all = append(all, n)
+				}
+			}
+			got := score.Score(s, w, all)
+			if got.Expected == 0 || got.TP != got.Expected {
+				t.Errorf("%s: reporting every answer gives %d of %d", s.ID, got.TP, got.Expected)
+			}
+			continue
 		}
 		if len(s.World.Hosts) > 0 {
 			if len(s.OriginHosts()) == 0 && len(s.Truth.Origins) == 0 {

@@ -1,0 +1,12 @@
+name: status-200
+version: curl
+homepage: https://curl.se
+tracks: [exposure]
+image: curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
+notes: The naive baseline, reporting any well-known path that answers 200.
+run: >
+  for u in $(cat {targets}); do for p in .git/config .git/HEAD .env .env.example phpinfo.php info.php
+  server-status actuator/env .DS_Store backup/ backup.sql dump.sql; do
+  curl -s -o /dev/null -D - -m 5 "$u$p" | head -n 1 | grep -q " 200" && echo "$u$p"; done; done > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 5m

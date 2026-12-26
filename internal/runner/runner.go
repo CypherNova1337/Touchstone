@@ -160,7 +160,7 @@ func grade(s *scenario.Scenario, dir string, res *Result) {
 	}
 	var names []string
 	if f, err := openOutput(srcDir, name); err == nil {
-		if len(s.World.Files) > 0 || s.World.Corpus != nil {
+		if s.RawAnswers() {
 			names = score.ParseValues(f, res.Output.Format, res.Output.Field)
 		} else {
 			names = score.Parse(f, res.Output.Format, res.Output.Field)
@@ -210,7 +210,7 @@ func writeInputs(s *scenario.Scenario, dir string, ipOf func(string) string) err
 		}
 		return b.String()
 	}
-	var cands, targets strings.Builder
+	var cands, targets, hostnames strings.Builder
 	for _, h := range s.CandidateHosts() {
 		cands.WriteString(ipOf(h.IP) + "\n")
 		path := h.Path
@@ -222,6 +222,17 @@ func writeInputs(s *scenario.Scenario, dir string, ipOf func(string) string) err
 			where = h.Hostname
 		}
 		targets.WriteString("http://" + where + path + "\n")
+		if h.Hostname != "" {
+			hostnames.WriteString(h.Hostname + "\n")
+		}
+	}
+	if len(s.Input.Targets) > 0 {
+		targets.Reset()
+		hostnames.Reset()
+		for _, n := range s.Input.Targets {
+			targets.WriteString("http://" + n + "/\n")
+			hostnames.WriteString(n + "\n")
+		}
 	}
 	files := map[string]string{
 		"seeds.txt":      strings.Join(s.Input.Seeds, "\n") + "\n",
@@ -231,6 +242,7 @@ func writeInputs(s *scenario.Scenario, dir string, ipOf func(string) string) err
 		"domain.txt":     s.Input.Domain + "\n",
 		"candidates.txt": cands.String(),
 		"targets.txt":    targets.String(),
+		"hosts.txt":      hostnames.String(),
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, "in", name), []byte(body), 0o644); err != nil {
@@ -275,6 +287,7 @@ func vars(s *scenario.Scenario, in, out, tools, firstResolver string) map[string
 		"candidates": in + "/candidates.txt",
 		"url":        "https://" + s.Input.Domain + "/",
 		"targets":    in + "/targets.txt",
+		"hosts":      in + "/hosts.txt",
 		"collector":  collectorURL(s),
 		"track":      s.Track,
 		"files":      in + "/files",
@@ -314,7 +327,7 @@ func runLocal(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, r
 		first = LocalIP(tr[0].IP)
 	}
 	v := vars(s, filepath.Join(dir, "in"), filepath.Join(dir, "out"), o.ToolsDir, first)
-	for _, k := range []string{"seeds", "wordlist", "resolvers", "trusted", "out", "in", "tools", "candidates", "targets", "files"} {
+	for _, k := range []string{"seeds", "wordlist", "resolvers", "trusted", "out", "in", "tools", "candidates", "targets", "hosts", "files"} {
 		v[k] = shellQuote(v[k])
 	}
 	cmdline, err := a.Expand(v)
