@@ -16,6 +16,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/report"
 	"github.com/CypherNova1337/touchstone/internal/runner"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
+	"github.com/CypherNova1337/touchstone/internal/secrets"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
 	"github.com/CypherNova1337/touchstone/internal/webd"
 	"github.com/CypherNova1337/touchstone/internal/world"
@@ -125,10 +126,21 @@ func cmdList(args []string) error {
 		return err
 	}
 	for _, s := range scens {
+		if s.FilesOnly() {
+			_, planted := secrets.Generate(s.Seed, s.World.Files)
+			n := 0
+			for _, p := range planted {
+				if !strings.HasPrefix(p.Kind, "decoy-") {
+					n++
+				}
+			}
+			fmt.Printf("%-28s %-6s %2d secrets, %2d decoys in %d files  %s\n", s.ID, s.Track, n, len(planted)-n, len(s.World.Files), s.Title)
+			continue
+		}
 		if len(s.World.Hosts) > 0 {
-			what := "origins"
-			if s.Track == "oast" {
-				what = "vulnerable"
+			what := "vulnerable"
+			if s.Track == "origin" {
+				what = "origins"
 			}
 			fmt.Printf("%-28s %-6s %2d %-10s of %2d targets  %s\n", s.ID, s.Track, len(s.OriginHosts()), what, len(s.CandidateHosts()), s.Title)
 			continue
@@ -146,14 +158,44 @@ func cmdList(args []string) error {
 
 func cmdTruth(args []string) error {
 	fs := flag.NewFlagSet("truth", flag.ExitOnError)
+	writeTo := fs.String("files", "", "secrets worlds: also write the generated files into this directory")
 	opt := loadFlags(fs)
 	fs.Parse(args)
 	if fs.NArg() != 1 {
-		return fmt.Errorf("usage: touchstone truth [-seed-offset N] SCENARIO")
+		return fmt.Errorf("usage: touchstone truth [-seed-offset N] [-files DIR] SCENARIO")
 	}
 	s, err := scenario.LoadWith(fs.Arg(0), *opt)
 	if err != nil {
 		return err
+	}
+	if len(s.World.Files) > 0 {
+		return filesTruth(s, *writeTo)
+	}
+	if len(s.World.Hosts) > 0 {
+		neutral := map[string]bool{}
+		for _, h := range s.NeutralHosts() {
+			neutral[h.Name] = true
+		}
+		fmt.Printf("# %s: hosts (%s track, seed %d)\n", s.ID, s.Track, s.Seed)
+		expected := map[string]bool{}
+		for _, h := range s.OriginHosts() {
+			expected[h.Name] = true
+		}
+		for _, h := range s.CandidateHosts() {
+			tag := "decoy"
+			switch {
+			case expected[h.Name]:
+				tag = "EXPECTED"
+			case neutral[h.Name]:
+				tag = "neutral"
+			}
+			name := h.Hostname
+			if name == "" {
+				name = h.IP
+			}
+			fmt.Printf("%-10s %-28s %-10s %s\n", h.Name, name, h.Role, tag)
+		}
+		return nil
 	}
 	w := zone.New(s)
 	seeds := map[string]bool{}
@@ -177,6 +219,41 @@ func cmdTruth(args []string) error {
 	return nil
 }
 
+func filesTruth(s *scenario.Scenario, dir string) error {
+	files, planted := secrets.Generate(s.Seed, s.World.Files)
+	fmt.Printf("# %s: planted values (seed %d)\n", s.ID, s.Seed)
+	for _, p := range planted {
+		tag := ""
+		switch {
+		case p.Neutral:
+			tag = "  (neutral)"
+		case !strings.HasPrefix(p.Kind, "decoy-"):
+			tag = "  (secret)"
+		}
+		v := strings.ReplaceAll(p.Value, "\n", `\n`)
+		if len(v) > 72 {
+			v = v[:69] + "..."
+		}
+		fmt.Printf("%-20s %-26s %s%s\n", p.File, p.Kind, v, tag)
+	}
+	if dir == "" {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for name, body := range files {
+		f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
+		if err != nil {
+			return err
+		}
+		f.Write(body)
+		f.Close()
+	}
+	fmt.Printf("\nwrote %d files to %s\n", len(files), dir)
+	return nil
+}
+
 func cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	port := fs.Int("port", 53, "DNS port for every resolver; each server gets its own loopback address 127.77.0.x")
@@ -190,6 +267,9 @@ func cmdServe(args []string) error {
 	s, err := scenario.LoadWith(fs.Arg(0), *opt)
 	if err != nil {
 		return err
+	}
+	if s.FilesOnly() {
+		return fmt.Errorf("%s has nothing to serve; touchstone truth -files DIR %s writes its files out", s.ID, fs.Arg(0))
 	}
 	ports := map[int]int{53: *port, 80: *httpPort, 443: *httpsPort}
 	running, err := world.Start(s, func(ip string, p int) string {

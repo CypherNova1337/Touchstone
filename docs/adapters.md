@@ -31,8 +31,10 @@ timeout: 5m
 | `{tools}` | folder of tool binaries, also on `PATH` |
 | `{url}` | origin worlds: the public URL, `https://<domain>/` |
 | `{candidates}` | origin worlds: file of candidate IPs, one per line |
-| `{targets}` | OAST worlds: file of target URLs, one per line |
+| `{targets}` | OAST and web worlds: file of target URLs, one per line |
 | `{collector}` | OAST worlds: the callback server's URL, for `interactsh-client -s` |
+| `{track}` | the scenario's track, for tools that pick a check per run |
+| `{files}` | secrets worlds: the folder holding the world's files |
 
 ## Output
 
@@ -44,6 +46,11 @@ key named in `field`. Leave `file` out to read the tool's stdout instead.
 
 Names are lowercased, and trailing dots, schemes, ports and paths are
 dropped before scoring, so tools don't lose points for formatting.
+
+Secrets worlds are the exception: each line, or the JSON `field`, is
+kept whole, since the answer is the secret itself. `field` can be a
+dotted path like `evidence.match`. Redacted output such as
+`AKIA…MNOP (len 20)` is matched by its ends and length.
 
 ## Where the tool runs
 

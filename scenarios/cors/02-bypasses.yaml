@@ -1,0 +1,32 @@
+id: cors/bypasses
+track: cors
+title: Origin checks that can be walked around.
+description: >
+  Each API meant to trust only itself but got the comparison wrong: a prefix match, a suffix match, a regex with an unescaped dot, and one that trusts the null origin. The subdomain one is a real weakness but not exploitable on its own, so it scores neither way.
+seed: 4102
+world:
+  site: {name: Pinewood Bank}
+  zones:
+    - name: shop.test
+      records:
+        - {name: prefix, type: A, value: "@prefix"}
+        - {name: suffix, type: A, value: "@suffix"}
+        - {name: dot,    type: A, value: "@dot"}
+        - {name: "null", type: A, value: "@nullorigin"}
+        - {name: strict, type: A, value: "@strict"}
+        - {name: sub,    type: A, value: "@sub"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: prefix,  ip: 10.77.0.20, role: cors, cors: prefix,        hostname: prefix.shop.test}
+    - {name: suffix,  ip: 10.77.0.21, role: cors, cors: suffix,        hostname: suffix.shop.test}
+    - {name: dot,     ip: 10.77.0.22, role: cors, cors: unescaped-dot, hostname: dot.shop.test}
+    - {name: nullorigin, ip: 10.77.0.23, role: cors, cors: "null",   hostname: null.shop.test}
+    - {name: strict,  ip: 10.77.0.24, role: cors, cors: strict,        hostname: strict.shop.test}
+    - {name: sub,     ip: 10.77.0.25, role: cors, cors: subdomain,     hostname: sub.shop.test}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://prefix.shop.test/", via: prefix, headers: {Origin: "https://prefix.shop.test.evil.example"}, expect_header: "Access-Control-Allow-Credentials: true"}
+  - {url: "http://dot.shop.test/", via: dot, headers: {Origin: "https://dotxshop.test"}, expect_header: "Access-Control-Allow-Origin: https://dotxshop.test"}
+  - {url: "http://null.shop.test/", via: nullorigin, headers: {Origin: "null"}, expect_header: "Access-Control-Allow-Origin: null"}

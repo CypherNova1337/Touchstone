@@ -1,0 +1,29 @@
+id: cors/look-safe
+track: cors
+title: Servers that reflect an origin and are still fine.
+description: >
+  A server that echoes its own origin back is doing exactly what it should, and a public wildcard without credentials leaks nothing. Tools that flag any reflected origin light up here. Only one API is really vulnerable.
+seed: 4103
+world:
+  site: {name: Copperfield}
+  zones:
+    - name: shop.test
+      records:
+        - {name: app,    type: A, value: "@app"}
+        - {name: me,     type: A, value: "@me"}
+        - {name: cdn,    type: A, value: "@cdn"}
+        - {name: legacy, type: A, value: "@legacy"}
+        - {name: data,   type: A, value: "@data"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: app,    ip: 10.77.0.20, role: cors, cors: strict,          hostname: app.shop.test}
+    - {name: me,     ip: 10.77.0.21, role: cors, cors: strict,          hostname: me.shop.test}
+    - {name: cdn,    ip: 10.77.0.22, role: cors, cors: wildcard,        hostname: cdn.shop.test}
+    - {name: legacy, ip: 10.77.0.23, role: cors, cors: wildcard-creds,  hostname: legacy.shop.test}
+    - {name: data,   ip: 10.77.0.24, role: cors, cors: reflect,         hostname: data.shop.test}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://app.shop.test/", via: app, headers: {Origin: "https://app.shop.test"}, expect_header: "Access-Control-Allow-Origin: https://app.shop.test"}
+  - {url: "http://app.shop.test/", via: app, headers: {Origin: "http://app.shop.test"}, no_header: Access-Control-Allow-Origin}

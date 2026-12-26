@@ -21,6 +21,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/oastd"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 	"github.com/CypherNova1337/touchstone/internal/score"
+	"github.com/CypherNova1337/touchstone/internal/secrets"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
 	"github.com/CypherNova1337/touchstone/internal/webd"
 	"github.com/CypherNova1337/touchstone/internal/world"
@@ -144,7 +145,7 @@ func finish(a *adapter.Adapter, s *scenario.Scenario, dir string, res *Result) {
 	}
 	switch {
 	case res.Error != "":
-	case res.Queries+res.Requests == 0:
+	case !s.FilesOnly() && res.Queries+res.Requests == 0:
 		res.Silent = "never contacted the range"
 	case res.ExitCode == 0 && res.Score.Reported == 0 && res.Score.Expected > 0:
 		res.Silent = "exited 0 with no results"
@@ -158,7 +159,11 @@ func grade(s *scenario.Scenario, dir string, res *Result) {
 	}
 	var names []string
 	if f, err := openOutput(srcDir, name); err == nil {
-		names = score.Parse(f, res.Output.Format, res.Output.Field)
+		if len(s.World.Files) > 0 {
+			names = score.ParseValues(f, res.Output.Format, res.Output.Field)
+		} else {
+			names = score.Parse(f, res.Output.Format, res.Output.Field)
+		}
 		f.Close()
 	} else if !os.IsNotExist(err) {
 		res.Error = strings.TrimSpace(res.Error + "\nreading output: " + err.Error())
@@ -211,7 +216,11 @@ func writeInputs(s *scenario.Scenario, dir string, ipOf func(string) string) err
 		if path == "" {
 			path = "/"
 		}
-		targets.WriteString("http://" + ipOf(h.IP) + path + "\n")
+		where := ipOf(h.IP)
+		if h.Hostname != "" {
+			where = h.Hostname
+		}
+		targets.WriteString("http://" + where + path + "\n")
 	}
 	files := map[string]string{
 		"seeds.txt":      strings.Join(s.Input.Seeds, "\n") + "\n",
@@ -225,6 +234,17 @@ func writeInputs(s *scenario.Scenario, dir string, ipOf func(string) string) err
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, "in", name), []byte(body), 0o644); err != nil {
 			return err
+		}
+	}
+	if len(s.World.Files) > 0 {
+		gen, _ := secrets.Generate(s.Seed, s.World.Files)
+		if err := os.MkdirAll(filepath.Join(dir, "in", "files"), 0o755); err != nil {
+			return err
+		}
+		for name, body := range gen {
+			if err := os.WriteFile(filepath.Join(dir, "in", "files", name), body, 0o644); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -245,6 +265,8 @@ func vars(s *scenario.Scenario, in, out, tools, firstResolver string) map[string
 		"url":        "https://" + s.Input.Domain + "/",
 		"targets":    in + "/targets.txt",
 		"collector":  collectorURL(s),
+		"track":      s.Track,
+		"files":      in + "/files",
 	}
 }
 
@@ -275,9 +297,12 @@ func runLocal(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, r
 	if err := writeInputs(s, dir, LocalIP); err != nil {
 		return err
 	}
-	first := LocalIP(s.TrustedResolvers()[0].IP)
+	first := ""
+	if tr := s.TrustedResolvers(); len(tr) > 0 {
+		first = LocalIP(tr[0].IP)
+	}
 	v := vars(s, filepath.Join(dir, "in"), filepath.Join(dir, "out"), o.ToolsDir, first)
-	for _, k := range []string{"seeds", "wordlist", "resolvers", "trusted", "out", "in", "tools", "candidates", "targets"} {
+	for _, k := range []string{"seeds", "wordlist", "resolvers", "trusted", "out", "in", "tools", "candidates", "targets", "files"} {
 		v[k] = shellQuote(v[k])
 	}
 	cmdline, err := a.Expand(v)
@@ -351,6 +376,9 @@ func randID() string {
 }
 
 func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir string, res *Result) error {
+	if s.FilesOnly() {
+		return runFilesOnly(a, s, o, dir, res)
+	}
 	if o.RangeBinary == "" {
 		return errors.New("no linux build of touchstone for the range (use -range-binary)")
 	}
@@ -496,6 +524,46 @@ func collectorURL(s *scenario.Scenario) string {
 		return "http://" + h.Domain
 	}
 	return ""
+}
+
+// runFilesOnly runs a tool that only reads files: no range, and no network
+// at all for the tool.
+func runFilesOnly(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, res *Result) error {
+	if results, ok := selftest.Run(s, nil); !ok {
+		return selftestError(results)
+	}
+	if err := writeInputs(s, dir, func(ip string) string { return ip }); err != nil {
+		return err
+	}
+	cmdline, err := a.Expand(vars(s, "/in", "/out", containerTools, ""))
+	if err != nil {
+		return err
+	}
+	res.Command = cmdline
+	absDir, _ := filepath.Abs(dir)
+	tools, _ := filepath.Abs(o.ToolsDir)
+	image := a.Image
+	if image == "" {
+		image = o.BaseImage
+	}
+	toolName := "touchstone-" + randID() + "-tool"
+	targs := []string{"run", "--rm", "--name", toolName, "--network", "none",
+		"-v", filepath.Join(absDir, "in") + ":/in:ro",
+		"-v", filepath.Join(absDir, "out") + ":/out",
+		"-v", tools + ":" + containerTools + ":ro",
+		"-w", "/out",
+		"-e", "PATH=" + containerTools + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+	targs = append(targs, toolHardening...)
+	targs = append(targs, "--entrypoint", "sh", image, "-c", cmdline)
+	ctx, cancel := context.WithTimeout(context.Background(), a.TimeoutOr(10*time.Minute))
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "docker", targs...)
+	cmd.Cancel = func() error {
+		docker("kill", toolName)
+		return cmd.Process.Kill()
+	}
+	runCmd(ctx, cmd, dir, res)
+	return nil
 }
 
 func loadFlags(s *scenario.Scenario, j Job) []string {

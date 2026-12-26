@@ -1,0 +1,24 @@
+id: crlf/path
+track: crlf
+title: The request path copied into a response header.
+description: >
+  Some servers log or echo the path in a header. Path-based payloads like /%0d%0aSet-Cookie: get through here; the decoy strips line breaks first.
+seed: 4202
+world:
+  site: {name: Willow & Ash}
+  zones:
+    - name: shop.test
+      records:
+        - {name: echo, type: A, value: "@echo"}
+        - {name: safe, type: A, value: "@safe"}
+        - {name: www,  type: A, value: "@www"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: echo, ip: 10.77.0.20, role: crlf,      inject: [path], hostname: echo.shop.test}
+    - {name: safe, ip: 10.77.0.21, role: crlf-safe, inject: [path], hostname: safe.shop.test}
+    - {name: www,  ip: 10.77.0.22, role: default,   hostname: www.shop.test}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://echo.shop.test/%0d%0aX-Probe:%20injected", via: echo, status: 200, expect_header: "X-Probe: injected"}

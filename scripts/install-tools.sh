@@ -16,6 +16,8 @@ go install github.com/projectdiscovery/alterx/cmd/alterx@v0.1.0
 go install github.com/CypherNova1337/dns-helix@v1.2.0
 go install github.com/hakluke/hakoriginfinder@837a771381f2
 go install github.com/projectdiscovery/interactsh/cmd/interactsh-client@v1.4.1
+go install github.com/dwisiswant0/crlfuzz/cmd/crlfuzz@v1.4.1
+go install github.com/zricethezav/gitleaks/v8@v8.30.1
 
 if [ ! -x "$BIN/massdns" ]; then
   tmp=$(mktemp -d)
@@ -26,7 +28,7 @@ if [ ! -x "$BIN/massdns" ]; then
   rm -rf "$tmp"
 fi
 
-# VoidOrigin and NovaLure run in python:3.12-slim with their pure-Python dependencies
+# The Python tools run in python:3.12-slim with their pure-Python dependencies
 # mounted from tools/bin/pylib, since the sealed network has no PyPI.
 if [ ! -f "$BIN/voidorigin.py" ]; then
   tmp=$(mktemp -d)
@@ -42,8 +44,31 @@ if [ ! -f "$BIN/NovaLure.py" ]; then
   cp "$tmp/nl/NovaLure.py" "$BIN/NovaLure.py"
   rm -rf "$tmp"
 fi
+# fetch REPO COMMIT DEST: a pinned checkout of a tool that isn't packaged.
+fetch() {
+  [ -e "$3" ] && return
+  tmp=$(mktemp -d)
+  git -C "$tmp" init --quiet
+  git -C "$tmp" fetch --quiet --depth 1 "$1" "$2"
+  git -C "$tmp" checkout --quiet FETCH_HEAD
+  rm -rf "$tmp/.git"
+  mkdir -p "$3"
+  cp -r "$tmp/." "$3/"
+  rm -rf "$tmp"
+}
+fetch https://github.com/CypherNova1337/Personal_Scipts 72454a165ea5abdace035b7b435d293f0a263891 "$BIN/personal_scipts"
+fetch https://github.com/s0md3v/Corsy 2985ae24da524ba6905d36bfbadca7fe71a9f199 "$BIN/corsy"
+
+# trufflehog's go.mod has replace directives, so go install can't build it.
+# It's a long build; SKIP_TRUFFLEHOG=1 leaves it out.
+if [ ! -e "$BIN/trufflehog" ] && [ -z "${SKIP_TRUFFLEHOG:-}" ]; then
+  fetch https://github.com/trufflesecurity/trufflehog 4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 "$BIN/.trufflehog-src"
+  (cd "$BIN/.trufflehog-src" && go build -trimpath -o "$BIN/trufflehog" .)
+  rm -rf "$BIN/.trufflehog-src"
+fi
+
 python3 -m pip install --quiet --target "$BIN/pylib" --upgrade --require-hashes --no-deps \
   --python-version 3.12 --implementation cp --only-binary=:all: --platform manylinux2014_x86_64 \
-  -r scripts/voidorigin-requirements.txt
+  -r scripts/python-requirements.txt
 
 ls -1 "$BIN"

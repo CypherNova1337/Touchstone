@@ -225,3 +225,108 @@ its own log of every callback for the results.
 DNS callbacks reach the collector through the world's resolver, so their
 source address is the resolver's, just as on the internet. Each target
 makes at most 2,000 callbacks per run, 32 at a time.
+
+## Web misconfiguration worlds
+
+Tracks `cors`, `crlf` and `hbh` use the same hosts as origin worlds,
+with roles that answer a misconfiguration scanner. A host with a
+`hostname` is handed to the tool by name, so give that name a record
+that points at the host:
+
+```yaml
+id: cors/my-case
+track: cors
+seed: 4100
+world:
+  site: {name: Lakeside Goods}
+  zones:
+    - name: shop.test
+      records:
+        - {name: api, type: A, value: "@api"}     # @name is that host's address
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: api, ip: 10.77.0.20, role: cors, cors: prefix, hostname: api.shop.test}
+input:
+  domain: shop.test
+selftest:
+  - url: "http://api.shop.test/"
+    via: api
+    headers: {Origin: "https://api.shop.test.evil.example"}
+    expect_header: "Access-Control-Allow-Credentials: true"
+```
+
+### Roles
+
+| Role | What it does |
+|---|---|
+| `cors` | a JSON API that answers CORS by its `cors` policy, preflights included |
+| `crlf` | copies an inject point into a response header without removing line breaks |
+| `crlf-safe` | the same, but strips CR and LF first |
+| `hbh` | a backend behind a proxy that drops every header named in `Connection`; dropping `hbh_header` opens its admin page |
+| `reflect`, `default` | decoys, as in OAST worlds |
+
+### CORS policies
+
+Every policy is relative to the host the request was sent to.
+
+| Policy | Allows, with credentials |
+|---|---|
+| `reflect` | any origin |
+| `null` | `null` and itself |
+| `prefix` | anything starting with its own origin, like `https://api.shop.test.evil.example` |
+| `suffix` | anything ending with its own name, like `https://evilapi.shop.test` |
+| `unescaped-dot` | a regex where `.` matches any character, like `https://apixshop.test` |
+| `subdomain` | its subdomains (scored neutral) |
+| `strict` | its own HTTPS origin only |
+| `wildcard` | `*` without credentials, for everyone |
+| `wildcard-creds` | `*` with credentials, which browsers refuse (scored neutral) |
+
+### Options
+
+| Option | Effect |
+|---|---|
+| `hostname` | the name the target is listed under in `targets.txt` |
+| `inject` | `crlf` hosts: `param:name`, `header:Name` or `path`. A parameter goes into `Location` with a 302; a header or the path into its own header |
+| `crlf` | `raw` (default) or `unicode`: strip ASCII CR and LF, then turn U+560D and U+560A into them, the way some normalizers do |
+| `hbh_header` | the header the proxy adds, `X-Forwarded-For` unless set |
+| `jitter` | `default` and `front` pages change size by up to 600 bytes on every request |
+
+Self-test probes can send `headers` and check `expect_header`
+(`"Name: value"`, or `"Name:"` for any value) and `no_header`. A CRLF
+host copies at most 2 KB of input into its response.
+
+## Secrets worlds
+
+A secrets world is only files. Touchstone writes them into `in/files`,
+where `{files}` points, and runs the tool with no network:
+
+```yaml
+id: secrets/my-case
+track: secrets
+seed: 5100
+world:
+  files:
+    - name: app.min.js
+      kind: bundle          # bundle, config, env or sourcemap
+      size: 400000          # bytes of filler
+      lines: 1              # one minified line
+      secrets: [stripe-live, google-api-key]
+      decoys: [sha256, integrity, aws-example]
+```
+
+Values come from the seed, so the files and the answer key always
+match. They have real formats and are random; none of them work. The
+private key is a real 2048-bit RSA key so tools that parse keys accept
+it. `touchstone truth FILE` prints every planted value, and
+`touchstone truth -files DIR FILE` writes the files out to try a tool by
+hand.
+
+| Secrets | Decoys |
+|---|---|
+| `aws-access-key`, `aws-secret-key`, `github-token`, `github-fine-grained`, `gitlab-token`, `slack-bot-token`, `slack-webhook`, `stripe-live`, `google-api-key`, `sendgrid`, `npm-token`, `jwt`, `private-key` | `aws-example`, `aws-example-secret` (AWS's documented examples), `github-placeholder`, `api-key-placeholder`, `stripe-publishable`, `sha256`, `git-sha`, `integrity`, `uuid`, `data-uri`, `stripe-test` (neutral) |
+
+In a bundle each value sits in a small config object, the way bundlers
+inline environment values. In a source map it is inside the original
+source in `sourcesContent`, escaped. An env file has one `KEY=value`
+line per value.

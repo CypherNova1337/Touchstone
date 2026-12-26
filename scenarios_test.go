@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/CypherNova1337/touchstone/internal/scenario"
+	"github.com/CypherNova1337/touchstone/internal/secrets"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
 	"github.com/CypherNova1337/touchstone/internal/world"
 	"github.com/CypherNova1337/touchstone/internal/zone"
@@ -35,6 +36,10 @@ func TestScenariosSelfTest(t *testing.T) {
 			t.Errorf("%s: id %q already used by %s", f, s.ID, prev)
 		}
 		ids[s.ID] = f
+		if s.FilesOnly() {
+			checkFiles(t, s)
+			continue
+		}
 		if len(s.Selftest) == 0 {
 			t.Errorf("%s: no self-test probes", s.ID)
 		}
@@ -66,5 +71,35 @@ func TestScenariosSelfTest(t *testing.T) {
 		if real <= len(s.Input.Seeds) {
 			t.Errorf("%s: nothing to find beyond the seeds", s.ID)
 		}
+	}
+}
+
+// checkFiles makes sure every planted value really is in its file, and
+// that there is something to find.
+func checkFiles(t *testing.T, s *scenario.Scenario) {
+	files, planted := secrets.Generate(s.Seed, s.World.Files)
+	again, _ := secrets.Generate(s.Seed, s.World.Files)
+	real := 0
+	for _, p := range planted {
+		body := string(files[p.File])
+		// Multi-line values are escaped once or twice depending on the
+		// file, so check each line of the value is there.
+		for _, line := range strings.Split(p.Value, "\n") {
+			if !strings.Contains(body, strings.ReplaceAll(line, "/", `\/`)) && !strings.Contains(body, line) {
+				t.Errorf("%s: %s not found in %s", s.ID, p.Kind, p.File)
+				break
+			}
+		}
+		if !strings.HasPrefix(p.Kind, "decoy-") {
+			real++
+		}
+	}
+	for name := range files {
+		if string(files[name]) != string(again[name]) {
+			t.Errorf("%s: %s is not the same on every generation", s.ID, name)
+		}
+	}
+	if real == 0 {
+		t.Errorf("%s: nothing to find", s.ID)
 	}
 }

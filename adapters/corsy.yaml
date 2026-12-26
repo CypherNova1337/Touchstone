@@ -1,0 +1,15 @@
+name: corsy
+version: 2985ae2
+homepage: https://github.com/s0md3v/Corsy
+tracks: [cors]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: >
+  Default tests; every URL Corsy reports, whatever the class, counts as
+  reported. Targets go in on stdin: Corsy ignores -i when stdin isn't a
+  terminal, which it never is in a container.
+run: >
+  cd {tools}/corsy && PYTHONPATH={tools}/pylib python3 corsy.py -q -o {out}/corsy.json < {targets};
+  python3 -c 'import json,sys,os; p=sys.argv[1]; [print(u) for u in (json.load(open(p)) if os.path.exists(p) else {})]'
+  {out}/corsy.json > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

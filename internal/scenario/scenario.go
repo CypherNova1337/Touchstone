@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/CypherNova1337/touchstone/internal/secrets"
 )
 
 type Scenario struct {
@@ -31,10 +33,47 @@ type Scenario struct {
 }
 
 type World struct {
-	Zones     []Zone     `yaml:"zones"`
-	Resolvers []Resolver `yaml:"resolvers"`
-	Site      Site       `yaml:"site"`
-	Hosts     []WebHost  `yaml:"hosts"`
+	Zones     []Zone         `yaml:"zones"`
+	Resolvers []Resolver     `yaml:"resolvers"`
+	Site      Site           `yaml:"site"`
+	Hosts     []WebHost      `yaml:"hosts"`
+	Files     []secrets.File `yaml:"files"` // secrets worlds: generated files handed to the tool
+}
+
+// FilesOnly reports a world with nothing to talk to, just files to read.
+func (s *Scenario) FilesOnly() bool {
+	return len(s.World.Files) > 0 && len(s.World.Resolvers) == 0 && len(s.World.Hosts) == 0
+}
+
+var fileNameRe = regexp.MustCompile(`^\.?[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+func (s *Scenario) validateFiles() error {
+	seen := map[string]bool{}
+	for _, f := range s.World.Files {
+		if !fileNameRe.MatchString(f.Name) || strings.Contains(f.Name, "..") || seen[f.Name] {
+			return fmt.Errorf("file %q: needs a unique plain file name", f.Name)
+		}
+		seen[f.Name] = true
+		switch f.Kind {
+		case "", "bundle", "config", "env", "sourcemap":
+		default:
+			return fmt.Errorf("file %q: kind must be bundle, config, env or sourcemap", f.Name)
+		}
+		if f.Size < 0 || f.Size > 8<<20 || f.Lines < 0 || f.Lines > 100000 {
+			return fmt.Errorf("file %q: size must be up to 8 MB and lines up to 100000", f.Name)
+		}
+		for _, k := range f.Secrets {
+			if secrets.SecretKinds[k] == nil {
+				return fmt.Errorf("file %q: unknown secret kind %q", f.Name, k)
+			}
+		}
+		for _, k := range f.Decoys {
+			if secrets.DecoyKinds[k] == nil {
+				return fmt.Errorf("file %q: unknown decoy kind %q", f.Name, k)
+			}
+		}
+	}
+	return nil
 }
 
 // Site is the website the origin track is about. Pages are generated
@@ -64,13 +103,28 @@ type WebHost struct {
 	Inject        []string `yaml:"inject"`         // ssrf, reflect, open-redirect: where input is read, e.g. header:Referer or param:url
 	Callback      string   `yaml:"callback"`       // ssrf: "http" (look up and fetch) or "dns" (look up only)
 	CallbackDelay string   `yaml:"callback_delay"` // ssrf: call back this long after the request
+
+	// Web-misconfiguration worlds.
+	Hostname  string `yaml:"hostname"`   // name used in the target URL instead of the address
+	CORS      string `yaml:"cors"`       // cors: reflect, null, prefix, suffix, unescaped-dot, subdomain, strict, wildcard, wildcard-creds
+	CRLF      string `yaml:"crlf"`       // crlf: "raw" (default) or "unicode" (only U+560D/U+560A become CR/LF)
+	HBHHeader string `yaml:"hbh_header"` // hbh: the header whose removal changes the answer (default X-Forwarded-For)
+	Jitter    bool   `yaml:"jitter"`     // pages carry random padding, so their size changes on every request
 }
+
+// Vulnerable CORS policies are scored as findings; subdomain and
+// wildcard-creds are real misconfigurations that aren't exploitable on
+// their own, so they score neither way.
+var corsVulnerable = map[string]bool{"reflect": true, "null": true, "prefix": true, "suffix": true, "unescaped-dot": true}
+var corsNeutral = map[string]bool{"subdomain": true, "wildcard-creds": true}
+var corsPolicies = map[string]bool{"strict": true, "wildcard": true}
 
 var webRoles = map[string]bool{"front": true, "origin": true, "lookalike": true, "unrelated": true,
 	"redirect": true, "default": true, "closed": true, "dead": true,
-	"collector": true, "ssrf": true, "reflect": true, "open-redirect": true}
+	"collector": true, "ssrf": true, "reflect": true, "open-redirect": true,
+	"cors": true, "crlf": true, "crlf-safe": true, "hbh": true}
 
-var injectRe = regexp.MustCompile(`^(header:[A-Za-z0-9-]{1,64}|param:[A-Za-z0-9_.-]{1,64})$`)
+var injectRe = regexp.MustCompile(`^(header:[A-Za-z0-9-]{1,64}|param:[A-Za-z0-9_.-]{1,64}|path)$`)
 
 // Listens reports whether the host runs a server at all.
 func (h WebHost) Listens() bool { return h.Role != "dead" && h.Role != "closed" }
@@ -117,15 +171,18 @@ type Truth struct {
 
 // Probe checks a resolver (with query) or a web host (with url).
 type Probe struct {
-	Query    string `yaml:"query"`
-	Type     string `yaml:"type"`
-	Via      string `yaml:"via"`
-	Expect   string `yaml:"expect"` // an IP, NXDOMAIN, NODATA, SERVFAIL, REFUSED, TRUNCATED or "any"
-	Tries    int    `yaml:"tries"`
-	URL      string `yaml:"url"`      // fetched from the via host with the URL's host as Host header
-	Status   int    `yaml:"status"`   // expected status code; 0 means any
-	Contains string `yaml:"contains"` // text the body must contain
-	Missing  string `yaml:"missing"`  // text the body must not contain
+	Query    string            `yaml:"query"`
+	Type     string            `yaml:"type"`
+	Via      string            `yaml:"via"`
+	Expect   string            `yaml:"expect"` // an IP, NXDOMAIN, NODATA, SERVFAIL, REFUSED, TRUNCATED or "any"
+	Tries    int               `yaml:"tries"`
+	URL      string            `yaml:"url"`           // fetched from the via host with the URL's host as Host header
+	Status   int               `yaml:"status"`        // expected status code; 0 means any
+	Contains string            `yaml:"contains"`      // text the body must contain
+	Missing  string            `yaml:"missing"`       // text the body must not contain
+	Headers  map[string]string `yaml:"headers"`       // request headers to send
+	Header   string            `yaml:"expect_header"` // "Name: value" that must be in the response; "Name:" alone means present
+	NoHeader string            `yaml:"no_header"`     // response header that must be absent
 }
 
 func (r Resolver) Honest() bool {
@@ -317,7 +374,10 @@ func (s *Scenario) validate() error {
 	if s.Track != "" && !trackRe.MatchString(s.Track) {
 		return fmt.Errorf("track %q: use lowercase letters, digits and '-'", s.Track)
 	}
-	if len(s.World.Zones) == 0 {
+	if err := s.validateFiles(); err != nil {
+		return err
+	}
+	if len(s.World.Zones) == 0 && len(s.World.Files) == 0 {
 		return fmt.Errorf("no zones")
 	}
 	if s.Subnet == "" {
@@ -368,14 +428,14 @@ func (s *Scenario) validate() error {
 			}
 		}
 	}
-	if len(s.World.Resolvers) == 0 {
+	if len(s.World.Resolvers) == 0 && len(s.World.Files) == 0 {
 		return fmt.Errorf("no resolvers")
 	}
-	if s.Input.Domain == "" {
+	if s.Input.Domain == "" && len(s.World.Zones) > 0 {
 		s.Input.Domain = s.World.Zones[0].Name
 	}
 	s.Input.Domain = Canon(s.Input.Domain)
-	if !validDNSName(s.Input.Domain, false) {
+	if s.Input.Domain != "" && !validDNSName(s.Input.Domain, false) {
 		return fmt.Errorf("input.domain %q is not a valid DNS name", s.Input.Domain)
 	}
 	for _, seed := range s.Input.Seeds {
@@ -476,7 +536,19 @@ func (s *Scenario) validate() error {
 				return fmt.Errorf("host %q: inject %q must look like header:Name or param:name", h.Name, in)
 			}
 		}
-		if (h.Role == "ssrf" || h.Role == "reflect" || h.Role == "open-redirect") && len(h.Inject) == 0 {
+		if h.Hostname != "" && !validDNSName(h.Hostname, false) {
+			return fmt.Errorf("host %q: hostname %q is not a valid DNS name", h.Name, h.Hostname)
+		}
+		if h.Role == "cors" && !corsVulnerable[h.CORS] && !corsNeutral[h.CORS] && !corsPolicies[h.CORS] {
+			return fmt.Errorf("host %q: unknown cors policy %q", h.Name, h.CORS)
+		}
+		if h.CRLF != "" && h.CRLF != "raw" && h.CRLF != "unicode" {
+			return fmt.Errorf("host %q: crlf must be raw or unicode", h.Name)
+		}
+		if h.HBHHeader != "" && !regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`).MatchString(h.HBHHeader) {
+			return fmt.Errorf("host %q: hbh_header must be a header name", h.Name)
+		}
+		if (h.Role == "ssrf" || h.Role == "reflect" || h.Role == "open-redirect" || h.Role == "crlf" || h.Role == "crlf-safe") && len(h.Inject) == 0 {
 			return fmt.Errorf("host %q: role %s needs at least one inject point", h.Name, h.Role)
 		}
 		switch h.Callback {
@@ -580,12 +652,39 @@ func (s *Scenario) OriginHosts() []WebHost {
 		}
 		return out
 	}
-	want := "origin"
-	if s.Track == "oast" {
-		want = "ssrf"
-	}
 	for _, h := range s.World.Hosts {
-		if h.Role == want {
+		if s.expected(h) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// expected reports whether h is a finding in this scenario's track.
+func (s *Scenario) expected(h WebHost) bool {
+	switch s.Track {
+	case "oast":
+		return h.Role == "ssrf"
+	case "cors":
+		return h.Role == "cors" && corsVulnerable[h.CORS]
+	case "crlf":
+		return h.Role == "crlf"
+	case "hbh":
+		return h.Role == "hbh"
+	}
+	return h.Role == "origin"
+}
+
+// NeutralHosts are hosts that score neither way: listed in truth.ignore,
+// or misconfigured in a way that isn't exploitable on its own.
+func (s *Scenario) NeutralHosts() []WebHost {
+	ignore := map[string]bool{}
+	for _, n := range s.Truth.Ignore {
+		ignore[n] = true
+	}
+	var out []WebHost
+	for _, h := range s.World.Hosts {
+		if ignore[h.Name] || (s.Track == "cors" && h.Role == "cors" && corsNeutral[h.CORS]) {
 			out = append(out, h)
 		}
 	}

@@ -156,3 +156,91 @@ selftest:
 		}
 	}
 }
+
+func loadText(t *testing.T, body string) (*Scenario, error) {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "s.yaml")
+	os.WriteFile(p, []byte(body), 0o644)
+	return Load(p)
+}
+
+func TestWebFieldsAreChecked(t *testing.T) {
+	base := `id: t/cors
+track: cors
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: api, type: A, value: "@api"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: api, ip: 10.77.0.20, role: cors, cors: reflect, hostname: api.shop.test}
+    - {name: me, ip: 10.77.0.21, role: cors, cors: subdomain, hostname: me.shop.test}
+    - {name: gate, ip: 10.77.0.22, role: crlf, crlf: unicode, inject: ["param:next"]}
+    - {name: admin, ip: 10.77.0.23, role: hbh, hbh_header: X-Real-IP}
+selftest:
+  - {url: "http://api.shop.test/", via: api, headers: {Origin: "https://e.example"}, expect_header: "Access-Control-Allow-Origin:"}
+`
+	s, err := loadText(t, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hs := s.OriginHosts(); len(hs) != 1 || hs[0].Name != "api" {
+		t.Fatalf("only the reflecting API is vulnerable in a cors world: %+v", hs)
+	}
+	if n := s.NeutralHosts(); len(n) != 1 || n[0].Name != "me" {
+		t.Fatalf("subdomain trust should be neutral: %v", n)
+	}
+	for name, swap := range map[string][2]string{
+		"unknown cors policy":  {"cors: reflect", "cors: everything"},
+		"bad hostname":         {"hostname: api.shop.test", `hostname: "api.shop.test\nX: y"`},
+		"unknown crlf mode":    {"crlf: unicode", "crlf: utf7"},
+		"crlf without inject":  {`crlf: unicode, inject: ["param:next"]`, "crlf: unicode"},
+		"header in hbh_header": {"hbh_header: X-Real-IP", `hbh_header: "X-Real-IP\r\nX: y"`},
+	} {
+		body := strings.Replace(base, swap[0], swap[1], 1)
+		if body == base {
+			t.Fatalf("%s: pattern not found", name)
+		}
+		if _, err := loadText(t, body); err == nil {
+			t.Errorf("%s: scenario was accepted", name)
+		}
+	}
+}
+
+func TestFilesWorlds(t *testing.T) {
+	base := `id: t/secrets
+track: secrets
+seed: 3
+world:
+  files:
+    - {name: app.min.js, kind: bundle, size: 2000, secrets: [github-token], decoys: [aws-example]}
+    - {name: .env, kind: env, secrets: [sendgrid]}
+`
+	s, err := loadText(t, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.FilesOnly() {
+		t.Fatal("a world with only files needs no range")
+	}
+	for name, swap := range map[string][2]string{
+		"traversal":      {"name: .env,", "name: ../../.env,"},
+		"dot-dot":        {"name: .env,", "name: ..,"},
+		"slash":          {"name: .env,", "name: a/b,"},
+		"duplicate":      {"name: .env,", "name: app.min.js,"},
+		"unknown secret": {"secrets: [sendgrid]", "secrets: [mystery]"},
+		"unknown decoy":  {"decoys: [aws-example]", "decoys: [mystery]"},
+		"unknown kind":   {"kind: env", "kind: binary"},
+		"huge file":      {"size: 2000", "size: 999999999"},
+	} {
+		body := strings.Replace(base, swap[0], swap[1], 1)
+		if body == base {
+			t.Fatalf("%s: pattern not found", name)
+		}
+		if _, err := loadText(t, body); err == nil {
+			t.Errorf("%s: scenario was accepted", name)
+		}
+	}
+}

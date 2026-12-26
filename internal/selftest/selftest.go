@@ -14,6 +14,7 @@ import (
 	"github.com/miekg/dns"
 
 	"github.com/CypherNova1337/touchstone/internal/scenario"
+	"github.com/CypherNova1337/touchstone/internal/secrets"
 )
 
 // ProbeOption tags self-test queries so resolvers leave them out of their counts.
@@ -48,6 +49,9 @@ type Result struct {
 func Run(s *scenario.Scenario, addrOf func(name string, port int) string) ([]Result, bool) {
 	all := true
 	var out []Result
+	if len(s.World.Files) > 0 {
+		out, all = checkFiles(s)
+	}
 	for _, p := range s.Selftest {
 		tries := p.Tries
 		if tries <= 0 {
@@ -151,7 +155,13 @@ func probeHTTP(p scenario.Probe, addrOf func(string, int) string) Result {
 		},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	req, _ := http.NewRequest("GET", p.URL, nil)
+	req, err := http.NewRequest("GET", p.URL, nil)
+	if err != nil {
+		return Result{Probe: p, Got: "bad url"}
+	}
+	for k, v := range p.Headers {
+		req.Header.Set(k, v)
+	}
 	req.Header.Set(ProbeHeader, "1")
 	resp, err := client.Do(req)
 	if err != nil {
@@ -172,6 +182,18 @@ func probeHTTP(p scenario.Probe, addrOf func(string, int) string) Result {
 		ok = false
 		got += fmt.Sprintf(" (has %q)", p.Missing)
 	}
+	if p.Header != "" {
+		name, want, _ := strings.Cut(p.Header, ":")
+		have := strings.Join(resp.Header.Values(strings.TrimSpace(name)), ", ")
+		if (strings.TrimSpace(want) == "" && have == "") || (strings.TrimSpace(want) != "" && !strings.Contains(have, strings.TrimSpace(want))) {
+			ok = false
+			got += fmt.Sprintf(" (%s: %q)", strings.TrimSpace(name), have)
+		}
+	}
+	if p.NoHeader != "" && resp.Header.Get(p.NoHeader) != "" {
+		ok = false
+		got += fmt.Sprintf(" (has %s)", p.NoHeader)
+	}
 	return Result{Probe: p, Got: got, OK: ok}
 }
 
@@ -191,4 +213,25 @@ func (r Result) String() string {
 		return fmt.Sprintf("%s %-40s via %-10s want %s, got %s", mark, r.Probe.URL, r.Probe.Via, want, r.Got)
 	}
 	return fmt.Sprintf("%s %-40s via %-10s want %-14s got %s", mark, r.Probe.Query, r.Probe.Via, r.Probe.Expect, r.Got)
+}
+
+// checkFiles makes sure each planted value really is in its file, one
+// result per value. Multi-line values are checked line by line, since
+// files escape them differently.
+func checkFiles(s *scenario.Scenario) ([]Result, bool) {
+	files, planted := secrets.Generate(s.Seed, s.World.Files)
+	all := true
+	var out []Result
+	for _, p := range planted {
+		body := string(files[p.File])
+		ok := true
+		for _, line := range strings.Split(p.Value, "\n") {
+			if !strings.Contains(body, line) && !strings.Contains(body, strings.ReplaceAll(line, "/", `\/`)) {
+				ok = false
+			}
+		}
+		all = all && ok
+		out = append(out, Result{Probe: scenario.Probe{Query: p.Kind + " in " + p.File}, Got: map[bool]string{true: "present", false: "missing"}[ok], OK: ok})
+	}
+	return out, all
 }

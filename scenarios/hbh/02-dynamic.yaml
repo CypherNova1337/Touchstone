@@ -1,0 +1,26 @@
+id: hbh/dynamic
+track: hbh
+title: Busy dynamic pages and one real hop-by-hop bug.
+description: >
+  Three pages change size on every request because of ads and tokens. Comparing one normal response with one hop-by-hop response says they all strip headers. Only the internal API behaves differently because of it.
+seed: 4302
+world:
+  site: {name: Harborview Times}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www,  type: A, value: "@front"}
+        - {name: news, type: A, value: "@news"}
+        - {name: blog, type: A, value: "@blog"}
+        - {name: api,  type: A, value: "@api"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: front,  ip: 10.77.0.20, role: front,   jitter: true, hostname: www.shop.test}
+    - {name: news,   ip: 10.77.0.21, role: default, jitter: true, hostname: news.shop.test}
+    - {name: blog,   ip: 10.77.0.22, role: default, jitter: true, hostname: blog.shop.test}
+    - {name: api,    ip: 10.77.0.23, role: hbh, hbh_header: X-Real-IP, hostname: api.shop.test}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://api.shop.test/", via: api, headers: {Connection: "close, X-Real-IP"}, status: 200}

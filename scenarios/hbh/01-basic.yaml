@@ -1,0 +1,25 @@
+id: hbh/basic
+track: hbh
+title: A proxy that drops X-Forwarded-For when asked to.
+description: >
+  Name X-Forwarded-For in Connection and the proxy removes it, so the backend thinks the request is internal and opens the admin area. The decoys are a normal page and one whose size changes on every request.
+seed: 4301
+world:
+  site: {name: Brightwater}
+  zones:
+    - name: shop.test
+      records:
+        - {name: admin, type: A, value: "@admin"}
+        - {name: news,  type: A, value: "@news"}
+        - {name: www,   type: A, value: "@www"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: admin,  ip: 10.77.0.20, role: hbh, hostname: admin.shop.test}
+    - {name: news,   ip: 10.77.0.21, role: default, jitter: true, hostname: news.shop.test}
+    - {name: www,    ip: 10.77.0.22, role: default, hostname: www.shop.test}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://admin.shop.test/", via: admin, status: 403}
+  - {url: "http://admin.shop.test/", via: admin, headers: {Connection: "keep-alive, X-Forwarded-For"}, status: 200, contains: Internal dashboard}
