@@ -1,0 +1,33 @@
+id: dns/nodata-and-loops
+track: dns
+title: Names that answer NOERROR with nothing in them, and CNAME loops.
+description: >
+  internal and legacy only exist because deeper names sit under them,
+  so they answer NOERROR with no records. loop and ring point at each
+  other forever. None of those has an address, so reporting them is
+  wrong. The deeper hosts count neither way: brute force one level
+  down can't reach them.
+seed: 1114
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: www,            type: A,     value: 192.0.2.10}
+        - {name: api,            type: A,     value: 192.0.2.11}
+        - {name: status,         type: A,     value: 192.0.2.12}
+        - {name: "{r0}",         type: A,     value: 192.0.2.13}
+        - {name: db.internal,    type: A,     value: 192.0.2.20}
+        - {name: old.app.legacy, type: A,     value: 192.0.2.21}
+        - {name: monitor,        type: CNAME, value: metrics}
+        - {name: metrics,        type: CNAME, value: monitor}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+input:
+  seeds: [www.target.test]
+  wordlist: lists/small.txt
+truth:
+  expect: [api, status, "{r0}"]
+selftest:
+  - {query: internal.target.test, via: honest, expect: NODATA}
+  - {query: legacy.target.test,   via: honest, expect: NODATA}
+  - {query: db.internal.target.test, via: honest, expect: 192.0.2.20}

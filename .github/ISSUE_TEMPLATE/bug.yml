@@ -1,0 +1,22 @@
+name: Bug
+description: Touchstone itself crashed, scored something wrong, or left containers behind.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: touchstone version
+      placeholder: touchstone version
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and the command you ran
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: The result.json of the run, if there is one
+      render: json

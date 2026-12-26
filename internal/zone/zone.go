@@ -229,6 +229,18 @@ func (w *World) IsReal(name string) bool {
 	return ok && !synth && len(w.resolveStable(name)) > 0
 }
 
+// Exists reports whether name is in the zone on its own, with or without
+// an address: a record owner or an empty non-terminal.
+func (w *World) Exists(name string) bool {
+	name = scenario.Canon(name)
+	z := w.zoneFor(name)
+	if z == nil {
+		return false
+	}
+	_, ok, synth := z.lookup(name)
+	return ok && !synth
+}
+
 // Wildcard reports whether name only resolves because of a wildcard.
 func (w *World) Wildcard(name string) bool {
 	name = scenario.Canon(name)

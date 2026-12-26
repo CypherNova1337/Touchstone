@@ -18,21 +18,23 @@ import (
 
 // Stats is written to the log file when the server stops.
 type Stats struct {
-	Resolver string         `json:"resolver"`
-	Queries  int            `json:"queries"`
-	UDP      int            `json:"udp"`
-	TCP      int            `json:"tcp"`
-	Dropped  int            `json:"dropped"`
-	Refused  int            `json:"refused"`
-	Servfail int            `json:"servfail"`
-	Hijacked int            `json:"hijacked"`
-	ByType   map[string]int `json:"by_type"`
-	Unique   int            `json:"unique_names"`
+	Resolver  string         `json:"resolver"`
+	Queries   int            `json:"queries"`
+	UDP       int            `json:"udp"`
+	TCP       int            `json:"tcp"`
+	Dropped   int            `json:"dropped"`
+	Refused   int            `json:"refused"`
+	Servfail  int            `json:"servfail"`
+	Hijacked  int            `json:"hijacked"`
+	OffTarget int            `json:"off_target"` // names outside the domain under test
+	ByType    map[string]int `json:"by_type"`
+	Unique    int            `json:"unique_names"`
 }
 
 type Server struct {
-	cfg   scenario.Resolver
-	world *zone.World
+	cfg    scenario.Resolver
+	world  *zone.World
+	domain string
 
 	mu     sync.Mutex
 	rng    *rand.Rand
@@ -50,11 +52,12 @@ func New(s *scenario.Scenario, r scenario.Resolver, world *zone.World) *Server {
 		seed = seed*31 + int64(c)
 	}
 	return &Server{
-		cfg:   r,
-		world: world,
-		rng:   rand.New(rand.NewSource(seed)),
-		stats: Stats{Resolver: r.Name, ByType: map[string]int{}},
-		names: map[string]struct{}{},
+		cfg:    r,
+		world:  world,
+		domain: s.Input.Domain,
+		rng:    rand.New(rand.NewSource(seed)),
+		stats:  Stats{Resolver: r.Name, ByType: map[string]int{}},
+		names:  map[string]struct{}{},
 	}
 }
 
@@ -126,6 +129,9 @@ func (s *Server) decide(name, qtype string, tcp, probe bool) (drop, refuse, serv
 	}
 	s.stats.ByType[qtype]++
 	s.names[name] = struct{}{}
+	if s.domain != "" && name != s.domain && !strings.HasSuffix(name, "."+s.domain) {
+		s.stats.OffTarget++
+	}
 
 	if s.roll() {
 		s.stats.Dropped++

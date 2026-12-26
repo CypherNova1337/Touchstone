@@ -43,6 +43,7 @@ func TestScoreClassifies(t *testing.T) {
 				{Name: "www", Type: "A", Value: "192.0.2.10"},
 				{Name: "api", Type: "A", Value: "192.0.2.11"},
 				{Name: "mail", Type: "A", Value: "198.51.100.50"},
+				{Name: "x.ent", Type: "A", Value: "192.0.2.20"},
 			}}},
 			Resolvers: []scenario.Resolver{{Name: "honest", IP: "10.77.0.2"}},
 		},
@@ -50,18 +51,18 @@ func TestScoreClassifies(t *testing.T) {
 		Truth: scenario.Truth{Ignore: []string{"mail"}},
 	}
 	w := zone.New(s)
-	got := Score(s, w, []string{"www.target.test", "api.target.test", "api.target.test", "junk.target.test", "mail.target.test", "evil.example"})
-	if got.Expected != 1 || got.TP != 1 || got.FP != 2 || got.Neutral != 2 || got.FN != 0 {
+	got := Score(s, w, []string{"www.target.test", "api.target.test", "api.target.test", "junk.target.test", "mail.target.test", "evil.example", "ent.target.test"})
+	if got.Expected != 2 || got.TP != 1 || got.FP != 3 || got.Neutral != 2 || got.FN != 1 {
 		t.Fatalf("unexpected score: %+v", got)
 	}
 	reasons := map[string]string{}
 	for _, w := range got.Wrong {
 		reasons[w.Name] = w.Reason
 	}
-	if reasons["junk.target.test"] != "wildcard" || reasons["evil.example"] != "out-of-scope" {
+	if reasons["junk.target.test"] != "wildcard" || reasons["evil.example"] != "out-of-scope" || reasons["ent.target.test"] != "no-address" {
 		t.Fatalf("reasons: %v", reasons)
 	}
-	if got.Precision != 1.0/3 || got.Recall != 1 {
+	if got.Precision != 1.0/4 || got.Recall != 0.5 {
 		t.Fatalf("precision %.2f recall %.2f", got.Precision, got.Recall)
 	}
 }

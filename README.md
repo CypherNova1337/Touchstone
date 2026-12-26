@@ -1,118 +1,278 @@
-# touchstone
+<p align="center">
+  <img src="docs/assets/touchstone.svg" alt="touchstone" width="560">
+</p>
 
-A touchstone is the dark stone people used to rub gold against to see if it
-was real. This one does that for recon tools.
+<p align="center">
+  <a href="https://github.com/CypherNova1337/touchstone/actions/workflows/test.yml"><img alt="tests" src="https://github.com/CypherNova1337/touchstone/actions/workflows/test.yml/badge.svg"></a>
+  <a href="https://github.com/CypherNova1337/touchstone/releases"><img alt="release" src="https://img.shields.io/github/v/release/CypherNova1337/touchstone?include_prereleases&sort=semver"></a>
+  <a href="go.mod"><img alt="go version" src="https://img.shields.io/github/go-mod/go-version/CypherNova1337/touchstone"></a>
+  <a href="https://goreportcard.com/report/github.com/CypherNova1337/touchstone"><img alt="go report" src="https://goreportcard.com/badge/github.com/CypherNova1337/touchstone"></a>
+  <a href="LICENSE"><img alt="license" src="https://img.shields.io/github/license/CypherNova1337/touchstone"></a>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#scenarios">Scenarios</a> ·
+  <a href="#what-gets-measured">Metrics</a> ·
+  <a href="#use-it-in-ci">CI</a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+---
+
+A touchstone is the dark stone people used to rub gold against to see if
+it was real. This one does that for recon tools.
 
 Recon tools fail quietly. A subdomain brute-forcer that misses wildcard
-DNS will happily hand you 500 hostnames that don't exist. One that can't
-handle a dropped packet just finds less, and nothing tells you. Comparing
-tools by how many names they find on a live target rewards the noisy ones.
+DNS hands you 500 hostnames that don't exist. One that treats a rate
+limit as "no such host" just finds less, and nothing tells you. Comparing
+tools by how many names they report on a live target rewards the noisiest
+one.
 
-touchstone builds small, fake worlds where the right answer is known, runs a
-tool against them, and scores what it reports. Every run happens on a
-sealed Docker network, so nothing leaves your machine and results come
-out the same every time.
+Touchstone builds small fake worlds where every answer is known in
+advance: zones with wildcards, CNAME chains and IPv6-only hosts, served
+by resolvers that lie, drop packets, rate-limit or only speak TCP. It
+runs a tool inside each world on a sealed Docker network, grades every
+name it reports, and tells you exactly what it got wrong and why.
 
-The first track is DNS: brute force and permutation tools against
-wildcards (flat, nested and rotating), resolvers that hijack NXDOMAIN,
-drop packets, rate-limit, return SERVFAIL or only work over TCP, and CNAME
-chains.
+<p align="center">
+  <img src="docs/assets/scorecard.png" alt="HTML scorecard comparing dns-helix 1.0.2 with a fixed build" width="820">
+</p>
+
+<p align="center"><sub>dns-helix before and after fixing the three bugs Touchstone found in it: 2% recall with 1,735 wrong answers, to 92% recall with none.</sub></p>
+
+## Why
+
+- **There's no answer key for recon.** Code scanners have the OWASP
+  Benchmark and secret scanners have CredData. Subdomain tools get
+  compared by counting finds on someone's live domain, where nobody
+  knows which of those names are real.
+- **The hard cases are the normal cases.** Real resolver lists contain
+  hijackers and dead servers. Real zones have nested and rotating
+  wildcards. A tool that only works on clean DNS doesn't work.
+- **Silent failure is the worst kind.** A crash gets fixed. A tool that
+  exits 0 with half the results can go unnoticed for years.
+
+## Features
+
+- **Sealed runs.** Every run gets its own `--internal` Docker network
+  with one container per resolver. Touchstone checks the network really
+  is internal before it starts the tool, and nothing reaches the internet.
+- **Worlds that check themselves.** Each scenario carries probes that run
+  before any tool is scored. A broken world is skipped, never graded.
+- **Grading from the world itself.** The answer key is computed from the
+  zone data with proper RFC 4592 wildcard rules, so it can't drift from
+  what the resolvers actually served.
+- **Wrong answers by cause:** wildcard noise, hijacked NXDOMAIN, names
+  with no address, names that don't exist, names outside the target.
+- **Silent-failure detection**, off-target query counting and queries
+  per find, from the resolvers' own logs.
+- **Repeats, reseeding and stability.** Run every pair N times, with the
+  same or fresh seeded labels, and see how much a tool's answers wander.
+- **Parallel when you want it.** `-parallel 6` gives each
+  worker its own /24, so 252 runs take a little over two minutes.
+- **Scorecards in Markdown, HTML and JSON**, `diff` between any two runs,
+  `-fail-under` gates, and a GitHub Action for tool authors.
+- **Re-grade old runs** with `report -rescore` when scoring rules improve.
+  Raw output is always kept.
 
 ## Quick start
 
-Needs Go 1.22+ and Docker.
+You'll need Go 1.22+ and Docker.
 
 ```sh
 git clone https://github.com/CypherNova1337/touchstone
 cd touchstone
-CGO_ENABLED=0 go build -o touchstone ./cmd/touchstone
-./scripts/install-tools.sh          # builds the tools the adapters use into tools/bin
+make build            # or: CGO_ENABLED=0 go build -o touchstone ./cmd/touchstone
+make tools            # builds the adapters' tools into tools/bin
 
-./touchstone run -tool adapters -scenario scenarios
+./touchstone run -tool adapters -scenario scenarios -parallel 6
 ```
 
 That runs every adapter against every scenario and writes
-`results/<date-time>/scorecard.md`. Each run also keeps the tool's raw
-output, stdout, stderr and the resolvers' query counts next to its
-`result.json`, so you can always check a score by hand.
+`results/<date-time>/scorecard.{md,html,json}`, with each run's raw
+output, logs and resolver statistics next to its `result.json`.
 
-Some other things you can do:
+Score one tool on one world:
 
 ```sh
-./touchstone run -tool adapters/puredns.yaml -scenario scenarios/dns/02-wildcard-apex.yaml
-./touchstone selftest scenarios                      # check every scenario does what it says
-./touchstone truth scenarios/dns/03-wildcard-nested.yaml   # the answer key
-sudo ./touchstone serve scenarios/dns/12-hard-mode.yaml    # poke at a world with dig
-./touchstone report results/2026-12-25-dns           # rebuild a scorecard
+./touchstone run -tool adapters/puredns.yaml -scenario scenarios/dns/04-wildcard-rotating.yaml
 ```
 
-On macOS, build a linux copy for the range containers and point at it:
-`GOOS=linux CGO_ENABLED=0 go build -o touchstone-linux ./cmd/touchstone`, then
-add `-range-binary ./touchstone-linux` to `run`.
+Three runs each, with fresh labels every time, failing if precision drops
+under 95%:
 
-`-local` skips Docker: resolvers listen on 127.77.0.x port 53 and the tool
-runs straight on your machine. It's handy while writing scenarios, but
-it isn't sealed and needs root (or CAP_NET_BIND_SERVICE) for port 53.
+```sh
+./touchstone run -tool adapters/dnsx.yaml -repeat 3 -reseed -fail-under precision=0.95
+```
 
-## How a run works
+Compare a new build of your tool with the last one:
 
-1. The scenario is loaded and seeded labels like `{r0}` are filled in.
-2. An internal Docker network is created (touchstone refuses to go on if it
-   isn't internal), and each resolver starts as its own container at the
-   address the scenario gives it.
-3. The scenario's self-test probes run. If the world doesn't behave as
-   written, the tool isn't scored.
-4. The tool runs in a container on the same network with its input files
-   mounted, under CPU, memory and time limits.
-5. The resolvers write their query counts, everything is torn down, and
-   the output is scored.
+```sh
+./touchstone diff results/before results/after
+```
+
+On macOS, build a linux copy for the range containers and pass it with
+`-range-binary`: `make linux && ./touchstone run -range-binary ./touchstone-linux ...`
+
+## Scenarios
+
+Fourteen DNS worlds ship today. `touchstone list` prints them, and
+`touchstone truth FILE` prints a world's answer key.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `dns/baseline` | Nothing. One honest resolver and plain A records; anything missed here is a basic bug |
+| `dns/wildcard-apex` | `*.target.test` answers everything; real hosts sit on their own addresses |
+| `dns/wildcard-nested` | Different wildcards at two levels, so detection has to happen per parent |
+| `dns/wildcard-rotating` | A wildcard that answers from a pool of eight addresses, like a CDN catch-all |
+| `dns/nxdomain-hijack` | One resolver in the list turns NXDOMAIN into an ad-server address |
+| `dns/flaky-resolvers` | Every resolver drops a quarter of all queries |
+| `dns/rate-limited` | Resolvers answer REFUSED above 40 queries a second |
+| `dns/tcp-fallback` | Every UDP answer is truncated; only TCP gets through |
+| `dns/servfail` | A fifth of all answers are SERVFAIL |
+| `dns/cname-chains` | Names that only resolve through two or three CNAMEs, plus a dangling one |
+| `dns/permutations` | Hidden hosts that are numbered, dashed and swapped versions of the seeds |
+| `dns/ipv6-only` | Hosts with AAAA records and nothing else |
+| `dns/nodata-and-loops` | Names that answer NOERROR with no records, and CNAMEs that point at each other |
+| `dns/hard-mode` | Nested wildcards plus a hijacking and a flaky resolver, all at once |
+
+Labels like `{r0}` in a scenario become random-looking words derived
+from its seed, in the zone and the wordlist alike. A tool can't pass by
+knowing the files, and `-reseed` changes them on every run. Writing your
+own world takes one YAML file: see [docs/scenarios.md](docs/scenarios.md).
+
+## Tools
+
+| Adapter | Tool | Mode |
+|---|---|---|
+| `massdns` | [massdns](https://github.com/blechschmidt/massdns) v1.1.0 | raw resolution, the unfiltered baseline |
+| `puredns` | [puredns](https://github.com/d3mondev/puredns) v2.1.1 | brute force with trusted-resolver validation |
+| `shuffledns` | [shuffledns](https://github.com/projectdiscovery/shuffledns) v1.2.1 | brute force with trusted resolvers |
+| `dnsx` | [dnsx](https://github.com/projectdiscovery/dnsx) v1.3.1 | brute force with `-auto-wildcard` |
+| `alterx+dnsx` | [alterx](https://github.com/projectdiscovery/alterx) v0.1.0 + dnsx | permutations of the seeds |
+| `dns-helix` | [dns-helix](https://github.com/CypherNova1337/dns-helix) v1.0.2 | permutations of the seeds |
+
+Each adapter is a short YAML file that says how to start the tool and
+where its answers end up, using the settings the tool's own docs
+recommend. If you maintain one of these and think it's being run wrong,
+open an issue: the point is to measure tools fairly. Adding a tool is
+covered in [docs/adapters.md](docs/adapters.md).
 
 ## What gets measured
 
-- **Precision**: how many of the reported names are real.
-- **Recall**: how many of the real names were reported.
-- **Wrong answers**, split by why: wildcard noise, hijacked NXDOMAIN,
-  names that don't exist, or names outside the target.
-- **Silent failures**: the tool exited cleanly and reported nothing even
-  though there was something to find, or never sent a single query.
-- **Queries per find**: total queries the resolvers saw, divided by real
-  names found.
+| Metric | Meaning |
+|---|---|
+| Precision | How many reported names are real |
+| Recall | How many real names were reported |
+| Wrong, by cause | wildcard, hijacked, no-address, nonexistent, out-of-scope |
+| Silent failures | Exited cleanly with nothing to show while there was something to find, or never sent a query |
+| Queries per find | Total queries the resolvers saw ÷ real names found |
+| Off-target queries | Queries for names outside the target domain |
+| Stability | How much the reported names change between identical runs |
 
-Seeds and names in a scenario's `ignore` list never count either way.
+Totals are summed over every run before dividing, so a world with more
+hosts counts for more. The exact rules, including what makes a name
+"real", are in [docs/scoring.md](docs/scoring.md).
 
-## Layout
+## How it works
 
+```mermaid
+flowchart LR
+    S[scenario.yaml] --> W[world + answer key]
+    W --> R[resolver containers<br/>honest, hijacking, flaky, …]
+    subgraph sealed [internal Docker network]
+        R
+        T[tool container]
+    end
+    T <-- DNS --> R
+    T --> O[raw output] --> G[grade against the world]
+    W --> G
+    R -->|query stats| G
+    G --> C[scorecards · diff · gates]
 ```
-cmd/touchstone/     CLI
-internal/zone/    the DNS world: records, wildcards, CNAMEs
-internal/dnsd/    resolver server and its misbehaviours
-internal/runner/  docker and local modes
-internal/score/   output parsing and grading
-internal/report/  scorecards
-scenarios/        one YAML file per world
-adapters/         one YAML file per tool
-lists/            wordlists used by scenarios
-docs/             how to write scenarios and adapters
+
+1. Load the scenario, fill in seeded labels, and give the run its own subnet.
+2. Create an internal network and refuse to continue if it isn't sealed.
+3. Start one resolver container per scenario resolver.
+4. Run the scenario's self-test probes; skip the run if the world is broken.
+5. Run the tool with its inputs mounted read-only, under CPU, memory and time limits.
+6. Stop the resolvers, collect their statistics, tear everything down.
+7. Grade the output against the world.
+
+More detail in [docs/architecture.md](docs/architecture.md).
+
+## Use it in CI
+
+Tool authors can run Touchstone on every pull request:
+
+```yaml
+- uses: CypherNova1337/touchstone@main
+  with:
+    adapter: .touchstone/adapter.yaml
+    tools-dir: .touchstone/bin
+    fail-under: precision=0.95,recall=0.8
 ```
 
-## Adding to it
+The scorecard lands in the job summary and the full results are uploaded
+as an artifact. [docs/ci.md](docs/ci.md) shows how to fail only on
+regressions against your main branch.
 
-- New world: [docs/scenarios.md](docs/scenarios.md)
-- New tool: [docs/adapters.md](docs/adapters.md)
+## Command reference
 
-If you maintain one of the tools here and think its adapter doesn't use
-it the way it's meant to be used, open an issue. The point is to measure
-tools fairly, not to make anyone look bad.
+| Command | What it does |
+|---|---|
+| `touchstone run` | Score adapters against scenarios. `-repeat`, `-reseed`, `-parallel`, `-track`, `-fail-under`, `-local` |
+| `touchstone diff OLD NEW` | Pair-by-pair changes between two result folders; exits 3 on a regression |
+| `touchstone report [-rescore] DIR` | Rebuild scorecards, optionally re-grading every run from its saved output |
+| `touchstone list` | The scenario catalogue |
+| `touchstone truth FILE` | A world's answer key |
+| `touchstone selftest [PATH]` | Check worlds behave as written |
+| `touchstone serve FILE` | Run a world's resolvers on loopback so you can poke at it with `dig` |
+
+Exit codes: `0` fine, `1` Touchstone couldn't run, `3` a gate or diff failed.
+
+`-local` skips Docker: resolvers listen on `127.77.0.x:53` and the tool
+runs on your machine. It's handy while writing scenarios, but it isn't
+sealed and needs permission to bind port 53.
 
 ## Roadmap
 
-- **0.1** DNS track (this release)
-- **0.2** origin discovery and OAST callback correlation
-- **0.3** web misconfigurations (CORS, CRLF, hop-by-hop) and secrets in JS bundles
-- **0.4** known-answer tests for pattern files, and a GitHub Action so tool
-  authors can run touchstone in CI
-- **1.0** stable scenario format and a first public scorecard
+- [x] **0.1** DNS track, sealed runner, scorecards
+- [x] **0.2** Parallel runs, repeats and reseeding, stability, diff, gates, HTML and JSON scorecards, GitHub Action
+- [ ] **0.3** Origin discovery track: origins behind redirects, look-alike pages, wildcard certificates
+- [ ] **0.4** OAST track: an interactsh-compatible collector and callback-correlation worlds
+- [ ] **0.5** Web misconfiguration track (CORS, CRLF, hop-by-hop) and secrets in minified JS bundles
+- [ ] **0.6** Known-answer tests for pattern files (gf, nuclei matchers)
+- [ ] **1.0** Frozen scenario format, holdout seeds, first public scorecard with maintainer-reviewed adapters
+
+## FAQ
+
+**Does anything leave my machine?**
+Not in Docker mode. Runs happen on internal networks with no route out,
+and Touchstone checks that before starting a tool.
+
+**Why are some of the worlds so small?**
+Each one tests a single idea. A world with five hosts and a rotating
+wildcard says more about a tool than a world with five thousand hosts and
+no tricks.
+
+**Can a tool be tuned to pass?**
+Not by memorizing the files: labels come from the seed, and `-reseed`
+changes them every run. Holdout seeds for public scorecards are on the
+roadmap.
+
+**A tool scored badly. Is it broken?**
+Maybe, or maybe the adapter runs it wrong. Each result folder keeps the
+exact command, stdout, stderr and output file, so you can check.
+
+## Security
+
+See [SECURITY.md](SECURITY.md). The short version: if a tool under test
+can reach anything outside its run's network, that's a bug worth
+reporting privately.
 
 ## License
 
-MIT
+[MIT](LICENSE)

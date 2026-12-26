@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/CypherNova1337/touchstone/internal/runner"
 )
@@ -27,147 +29,347 @@ func Load(dir string) ([]runner.Result, error) {
 		if err := json.Unmarshal(b, &r); err != nil {
 			return fmt.Errorf("%s: %w", p, err)
 		}
+		r.Dir = filepath.Dir(p)
 		out = append(out, r)
 		return nil
 	})
 	return out, err
 }
 
-type totals struct {
-	tool                string
-	version             string
-	reviewed            bool
-	tp, fp, fn, expect  int
-	silent, errors, run int
-	queries             int
-	seconds             float64
+type Card struct {
+	Generated time.Time   `json:"generated"`
+	Runs      int         `json:"runs_per_pair"`
+	Tools     []ToolTotal `json:"tools"`
+	Scenarios []Scenario  `json:"scenarios"`
 }
 
-func pct(n, d int) string {
+type ToolTotal struct {
+	Tool      string  `json:"tool"`
+	Version   string  `json:"version"`
+	Reviewed  bool    `json:"maintainer_reviewed"`
+	Runs      int     `json:"runs"`
+	TP        int     `json:"true_positives"`
+	FP        int     `json:"false_positives"`
+	Expected  int     `json:"expected"`
+	Precision float64 `json:"precision"`
+	Recall    float64 `json:"recall"`
+	F1        float64 `json:"f1"`
+	Silent    int     `json:"silent_failures"`
+	Errors    int     `json:"errors"`
+	Queries   int     `json:"queries"`
+	OffTarget int     `json:"off_target_queries"`
+	Seconds   float64 `json:"seconds"`
+}
+
+type Scenario struct {
+	ID    string `json:"id"`
+	Track string `json:"track"`
+	Title string `json:"title"`
+	Rows  []Row  `json:"rows"`
+}
+
+// Row is one tool on one scenario, summed over its runs.
+type Row struct {
+	Tool      string         `json:"tool"`
+	Runs      int            `json:"runs"`
+	TP        int            `json:"true_positives"`
+	FP        int            `json:"false_positives"`
+	Expected  int            `json:"expected"`
+	Precision float64        `json:"precision"`
+	Recall    float64        `json:"recall"`
+	RecallMin float64        `json:"recall_min"`
+	RecallMax float64        `json:"recall_max"`
+	Stability float64        `json:"stability"` // mean Jaccard of reported names between runs with the same seed; 1 if not measurable
+	Wrong     map[string]int `json:"wrong_by_reason"`
+	Silent    int            `json:"silent_failures"`
+	Errors    []string       `json:"errors,omitempty"`
+	TimedOut  int            `json:"timed_out"`
+	NonZero   int            `json:"nonzero_exits"`
+	Queries   int            `json:"queries"`
+	OffTarget int            `json:"off_target_queries"`
+	Seconds   float64        `json:"seconds"`
+}
+
+func ratio(n, d int) float64 {
 	if d == 0 {
-		return "–"
+		return math.NaN()
 	}
-	return fmt.Sprintf("%.0f%%", 100*float64(n)/float64(d))
+	return float64(n) / float64(d)
 }
 
-// Markdown renders a scorecard. Precision and recall are summed over every
-// scenario (micro-averaged), so big scenarios count for more than small ones.
-func Markdown(results []runner.Result) string {
-	byTool := map[string]*totals{}
-	var tools []string
-	scen := map[string][]runner.Result{}
-	var ids []string
+func f1(p, r float64) float64 {
+	if math.IsNaN(p) || math.IsNaN(r) || p+r == 0 {
+		return 0
+	}
+	return 2 * p * r / (p + r)
+}
+
+// Build aggregates results. Precision and recall are micro-averaged:
+// summed over every run before dividing, so bigger worlds weigh more.
+func Build(results []runner.Result) Card {
+	card := Card{Generated: time.Now().UTC()}
+	tools := map[string]*ToolTotal{}
+	type key struct{ tool, scen string }
+	groups := map[key][]runner.Result{}
+	meta := map[string]Scenario{}
 	for _, r := range results {
-		t := byTool[r.Tool]
+		t := tools[r.Tool]
 		if t == nil {
-			t = &totals{tool: r.Tool, version: r.ToolVersion, reviewed: r.Reviewed}
-			byTool[r.Tool] = t
-			tools = append(tools, r.Tool)
+			t = &ToolTotal{Tool: r.Tool, Version: r.ToolVersion, Reviewed: r.Reviewed}
+			tools[r.Tool] = t
 		}
-		t.run++
-		t.tp += r.Score.TP
-		t.fp += r.Score.FP
-		t.fn += r.Score.FN
-		t.expect += r.Score.Expected
-		t.queries += r.Queries
-		t.seconds += r.Seconds
+		t.Runs++
+		t.TP += r.Score.TP
+		t.FP += r.Score.FP
+		t.Expected += r.Score.Expected
+		t.Queries += r.Queries
+		t.OffTarget += r.OffTarget
+		t.Seconds += r.Seconds
 		if r.Silent != "" {
-			t.silent++
+			t.Silent++
 		}
 		if r.Error != "" {
-			t.errors++
+			t.Errors++
 		}
-		if _, ok := scen[r.Scenario]; !ok {
-			ids = append(ids, r.Scenario)
+		groups[key{r.Tool, r.Scenario}] = append(groups[key{r.Tool, r.Scenario}], r)
+		if _, ok := meta[r.Scenario]; !ok {
+			meta[r.Scenario] = Scenario{ID: r.Scenario, Track: r.Track, Title: r.Title}
 		}
-		scen[r.Scenario] = append(scen[r.Scenario], r)
 	}
-	sort.Strings(ids)
-	sort.Slice(tools, func(i, j int) bool {
-		a, b := byTool[tools[i]], byTool[tools[j]]
-		fa, fb := f1(a), f1(b)
-		if fa != fb {
-			return fa > fb
+	for _, t := range tools {
+		t.Precision = ratio(t.TP, t.TP+t.FP)
+		t.Recall = ratio(t.TP, t.Expected)
+		t.F1 = f1(t.Precision, t.Recall)
+		card.Tools = append(card.Tools, *t)
+	}
+	sort.Slice(card.Tools, func(i, j int) bool {
+		a, b := card.Tools[i], card.Tools[j]
+		if a.F1 != b.F1 {
+			return a.F1 > b.F1
 		}
-		return a.tool < b.tool
+		return a.Tool < b.Tool
 	})
 
-	var b strings.Builder
-	b.WriteString("# Touchstone scorecard\n\n")
-	b.WriteString("| Tool | Version | Precision | Recall | False positives | Silent failures | Queries per find | Time |\n")
-	b.WriteString("|---|---|---|---|---|---|---|---|\n")
-	for _, name := range tools {
-		t := byTool[name]
-		qpf := "–"
-		if t.tp > 0 {
-			qpf = fmt.Sprintf("%.0f", float64(t.queries)/float64(t.tp))
-		}
-		ver := t.version
-		if !t.reviewed {
-			ver += " ¹"
-		}
-		silent := fmt.Sprintf("%d / %d", t.silent, t.run)
-		if t.errors > 0 {
-			silent += fmt.Sprintf(" (%d errors)", t.errors)
-		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %d | %s | %s | %.1fs |\n",
-			t.tool, ver, pct(t.tp, t.tp+t.fp), pct(t.tp, t.expect), t.fp, silent, qpf, t.seconds)
-	}
-	b.WriteString("\n¹ Adapter not yet reviewed by the tool's maintainer.\n")
-
-	for _, id := range ids {
-		rs := scen[id]
-		sort.Slice(rs, func(i, j int) bool { return rs[i].Tool < rs[j].Tool })
-		fmt.Fprintf(&b, "\n## %s\n\n", id)
-		if rs[0].Title != "" {
-			b.WriteString(rs[0].Title + "\n\n")
-		}
-		b.WriteString("| Tool | Found | Precision | Recall | Wrong | Notes |\n|---|---|---|---|---|---|\n")
+	for k, rs := range groups {
+		row := Row{Tool: k.tool, Runs: len(rs), Wrong: map[string]int{}, RecallMin: 1}
 		for _, r := range rs {
-			notes := []string{}
-			if r.Error != "" {
-				notes = append(notes, "error: "+firstLine(r.Error))
+			row.TP += r.Score.TP
+			row.FP += r.Score.FP
+			row.Expected += r.Score.Expected
+			row.Queries += r.Queries
+			row.OffTarget += r.OffTarget
+			row.Seconds += r.Seconds
+			for _, w := range r.Score.Wrong {
+				row.Wrong[w.Reason]++
 			}
 			if r.Silent != "" {
-				notes = append(notes, "**silent failure: "+r.Silent+"**")
+				row.Silent++
+			}
+			if r.Error != "" {
+				row.Errors = append(row.Errors, firstLine(r.Error))
 			}
 			if r.TimedOut {
-				notes = append(notes, "timed out")
+				row.TimedOut++
 			}
 			if r.ExitCode != 0 && r.Error == "" {
-				notes = append(notes, fmt.Sprintf("exit %d", r.ExitCode))
+				row.NonZero++
 			}
-			fmt.Fprintf(&b, "| %s | %d of %d | %s | %s | %s | %s |\n", r.Tool, r.Score.TP, r.Score.Expected,
-				pct(r.Score.TP, r.Score.TP+r.Score.FP), pct(r.Score.TP, r.Score.Expected),
-				wrongSummary(r), strings.Join(notes, "; "))
+			rec := ratio(r.Score.TP, r.Score.Expected)
+			if !math.IsNaN(rec) {
+				row.RecallMin = math.Min(row.RecallMin, rec)
+				row.RecallMax = math.Max(row.RecallMax, rec)
+			}
+		}
+		row.Precision = ratio(row.TP, row.TP+row.FP)
+		row.Recall = ratio(row.TP, row.Expected)
+		row.Stability = stability(rs)
+		if card.Runs < len(rs) {
+			card.Runs = len(rs)
+		}
+		sc := meta[k.scen]
+		sc.Rows = append(sc.Rows, row)
+		meta[k.scen] = sc
+	}
+	for _, sc := range meta {
+		sort.Slice(sc.Rows, func(i, j int) bool { return sc.Rows[i].Tool < sc.Rows[j].Tool })
+		card.Scenarios = append(card.Scenarios, sc)
+	}
+	sort.Slice(card.Scenarios, func(i, j int) bool { return card.Scenarios[i].ID < card.Scenarios[j].ID })
+	return card
+}
+
+// stability is the mean Jaccard similarity of reported names between pairs
+// of runs that used the same seed. A deterministic tool on a deterministic
+// world scores 1; flaky resolvers and random probing pull it down.
+func stability(rs []runner.Result) float64 {
+	sum, n := 0.0, 0
+	for i := 0; i < len(rs); i++ {
+		for j := i + 1; j < len(rs); j++ {
+			if rs[i].Seed != rs[j].Seed {
+				continue
+			}
+			sum += jaccard(rs[i].Score.Names, rs[j].Score.Names)
+			n++
+		}
+	}
+	if n == 0 {
+		return 1
+	}
+	return sum / float64(n)
+}
+
+func jaccard(a, b []string) float64 {
+	if len(a) == 0 && len(b) == 0 {
+		return 1
+	}
+	set := map[string]int{}
+	for _, x := range a {
+		set[x] |= 1
+	}
+	for _, x := range b {
+		set[x] |= 2
+	}
+	both := 0
+	for _, v := range set {
+		if v == 3 {
+			both++
+		}
+	}
+	return float64(both) / float64(len(set))
+}
+
+func pct(v float64) string {
+	if math.IsNaN(v) {
+		return "–"
+	}
+	return fmt.Sprintf("%.0f%%", 100*v)
+}
+
+func (r Row) recallText() string {
+	if r.Runs > 1 && r.RecallMax-r.RecallMin > 0.005 {
+		return fmt.Sprintf("%s (%s–%s)", pct(r.Recall), pct(r.RecallMin), pct(r.RecallMax))
+	}
+	return pct(r.Recall)
+}
+
+func (r Row) wrongText() string {
+	if len(r.Wrong) == 0 {
+		return "0"
+	}
+	var parts []string
+	for reason, n := range r.Wrong {
+		parts = append(parts, fmt.Sprintf("%d %s", n, reason))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, ", ")
+}
+
+func (r Row) notes() []string {
+	var n []string
+	if r.Silent > 0 {
+		n = append(n, fmt.Sprintf("silent failure in %d of %d runs", r.Silent, r.Runs))
+	}
+	if len(r.Errors) > 0 {
+		n = append(n, "error: "+r.Errors[0])
+	}
+	if r.TimedOut > 0 {
+		n = append(n, fmt.Sprintf("timed out %d×", r.TimedOut))
+	}
+	if r.NonZero > 0 {
+		n = append(n, fmt.Sprintf("non-zero exit %d×", r.NonZero))
+	}
+	if r.Runs > 1 && r.Stability < 0.999 {
+		n = append(n, fmt.Sprintf("stability %.2f", r.Stability))
+	}
+	return n
+}
+
+func Markdown(c Card) string {
+	var b strings.Builder
+	b.WriteString("# Touchstone scorecard\n\n")
+	if c.Runs > 1 {
+		fmt.Fprintf(&b, "Up to %d runs per tool and scenario. Recall ranges show the worst and best run.\n\n", c.Runs)
+	}
+	b.WriteString("| Tool | Version | Precision | Recall | F1 | False positives | Silent failures | Queries per find | Off-target queries | Time |\n")
+	b.WriteString("|---|---|---|---|---|---|---|---|---|---|\n")
+	for _, t := range c.Tools {
+		ver := t.Version
+		if !t.Reviewed {
+			ver += " ¹"
+		}
+		qpf := "–"
+		if t.TP > 0 {
+			qpf = fmt.Sprintf("%.0f", float64(t.Queries)/float64(t.TP))
+		}
+		silent := fmt.Sprintf("%d / %d", t.Silent, t.Runs)
+		if t.Errors > 0 {
+			silent += fmt.Sprintf(" (%d errors)", t.Errors)
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %.2f | %d | %s | %s | %d | %.1fs |\n",
+			t.Tool, ver, pct(t.Precision), pct(t.Recall), t.F1, t.FP, silent, qpf, t.OffTarget, t.Seconds)
+	}
+	b.WriteString("\n¹ Adapter not yet reviewed by the tool's maintainer.\n")
+	for _, sc := range c.Scenarios {
+		fmt.Fprintf(&b, "\n## %s\n\n", sc.ID)
+		if sc.Title != "" {
+			b.WriteString(sc.Title + "\n\n")
+		}
+		b.WriteString("| Tool | Found | Precision | Recall | Wrong | Notes |\n|---|---|---|---|---|---|\n")
+		for _, r := range sc.Rows {
+			notes := r.notes()
+			for i, n := range notes {
+				if strings.HasPrefix(n, "silent") {
+					notes[i] = "**" + n + "**"
+				}
+			}
+			fmt.Fprintf(&b, "| %s | %d of %d | %s | %s | %s | %s |\n", r.Tool, r.TP, r.Expected,
+				pct(r.Precision), r.recallText(), r.wrongText(), strings.Join(notes, "; "))
 		}
 	}
 	return b.String()
 }
 
-func f1(t *totals) float64 {
-	if t.tp == 0 {
-		return 0
+func JSON(c Card) ([]byte, error) {
+	clean := func(f *float64) {
+		if math.IsNaN(*f) {
+			*f = -1
+		}
 	}
-	p := float64(t.tp) / float64(t.tp+t.fp)
-	r := float64(t.tp) / float64(t.expect)
-	return 2 * p * r / (p + r)
+	tools := append([]ToolTotal(nil), c.Tools...)
+	for i := range tools {
+		clean(&tools[i].Precision)
+		clean(&tools[i].Recall)
+	}
+	scens := make([]Scenario, len(c.Scenarios))
+	for i, sc := range c.Scenarios {
+		sc.Rows = append([]Row(nil), sc.Rows...)
+		for j := range sc.Rows {
+			clean(&sc.Rows[j].Precision)
+			clean(&sc.Rows[j].Recall)
+		}
+		scens[i] = sc
+	}
+	c.Tools, c.Scenarios = tools, scens
+	return json.MarshalIndent(c, "", "  ")
 }
 
-func wrongSummary(r runner.Result) string {
-	if len(r.Score.Wrong) == 0 {
-		return "0"
+// Write saves scorecard.md, scorecard.html and scorecard.json in dir.
+func Write(dir string, c Card) error {
+	js, err := JSON(c)
+	if err != nil {
+		return err
 	}
-	counts := map[string]int{}
-	for _, w := range r.Score.Wrong {
-		counts[w.Reason]++
+	files := map[string][]byte{
+		"scorecard.md":   []byte(Markdown(c)),
+		"scorecard.html": []byte(HTML(c)),
+		"scorecard.json": append(js, '\n'),
 	}
-	var parts []string
-	for reason, n := range counts {
-		parts = append(parts, fmt.Sprintf("%d %s", n, reason))
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), body, 0o644); err != nil {
+			return err
+		}
 	}
-	sort.Strings(parts)
-	return strings.Join(parts, ", ")
+	return nil
 }
 
 func firstLine(s string) string {

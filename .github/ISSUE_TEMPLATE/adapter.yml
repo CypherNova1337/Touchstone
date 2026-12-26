@@ -1,0 +1,23 @@
+name: Adapter problem
+description: A tool is being run with the wrong flags, or its output is read wrong.
+labels: [adapter]
+body:
+  - type: input
+    id: tool
+    attributes:
+      label: Tool and version
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What's wrong with the adapter
+      description: The flag, setting or output format that should be different, and a link to the tool's docs if you have one.
+    validations:
+      required: true
+  - type: checkboxes
+    id: maintainer
+    attributes:
+      label: Are you a maintainer of this tool?
+      options:
+        - label: Yes, and I'd like the adapter marked as reviewed once it's fixed.

@@ -1,0 +1,17 @@
+name: Scenario idea
+description: A real-world situation recon tools get wrong that Touchstone doesn't test yet.
+labels: [scenario]
+body:
+  - type: textarea
+    id: case
+    attributes:
+      label: What happens in the wild
+      description: The DNS (or HTTP) behaviour, and where you've seen it.
+    validations:
+      required: true
+  - type: textarea
+    id: right
+    attributes:
+      label: What a correct tool should report
+    validations:
+      required: true
