@@ -13,7 +13,7 @@ go install github.com/projectdiscovery/dnsx/cmd/dnsx@v1.3.1
 go install github.com/d3mondev/puredns/v2@v2.1.1
 go install github.com/projectdiscovery/shuffledns/cmd/shuffledns@v1.2.1
 go install github.com/projectdiscovery/alterx/cmd/alterx@v0.1.0
-go install github.com/CypherNova1337/dns-helix@0f3863993c07  # tag 1.2.0
+go install github.com/CypherNova1337/dns-helix@v1.2.0
 go install github.com/hakluke/hakoriginfinder@837a771381f2
 
 if [ ! -x "$BIN/massdns" ]; then
