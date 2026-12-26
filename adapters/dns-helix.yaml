@@ -1,5 +1,5 @@
 name: dns-helix
-version: v1.0.2
+version: 1.2.0
 homepage: https://github.com/CypherNova1337/dns-helix
 tracks: [dns]
 notes: Permutation mode on the seeds, using the scenario wordlist.

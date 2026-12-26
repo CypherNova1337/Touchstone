@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- dns-helix adapter and install script moved to 1.2.0.
+- `touchstone run` checks that Docker is reachable before starting, instead
+  of recording every run as an error.
+
 ## 0.3.0
 
 - Origin-discovery track. Worlds now hold web hosts as well as
