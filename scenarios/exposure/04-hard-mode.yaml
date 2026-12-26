@@ -12,24 +12,24 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: app,    type: A, value: "@app"}
-        - {name: portal, type: A, value: "@portal"}
-        - {name: api,    type: A, value: "@api"}
-        - {name: cdn,    type: A, value: "@cdn"}
-        - {name: dev,    type: A, value: "@dev"}
+        - {name: "{r0}", type: A, value: "@app"}
+        - {name: "{r1}", type: A, value: "@portal"}
+        - {name: "{r2}", type: A, value: "@api"}
+        - {name: "{r3}", type: A, value: "@cdn"}
+        - {name: "{r4}", type: A, value: "@dev"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: app,    ip: 10.77.0.20, role: app, hostname: app.shop.test,    catch_all: spa,      expose: [env]}
-    - {name: portal, ip: 10.77.0.21, role: app, hostname: portal.shop.test, catch_all: login,    expose: [server-status]}
-    - {name: api,    ip: 10.77.0.22, role: app, hostname: api.shop.test,    catch_all: json-404, expose: [actuator]}
-    - {name: cdn,    ip: 10.77.0.23, role: app, hostname: cdn.shop.test,    catch_all: ok}
-    - {name: dev,    ip: 10.77.0.24, role: app, hostname: dev.shop.test,    catch_all: deny,     expose: [git, ds-store, env-example]}
+    - {name: app,    ip: 10.77.0.20, role: app, hostname: "{r0}.shop.test",    catch_all: spa,      expose: [env]}
+    - {name: portal, ip: 10.77.0.21, role: app, hostname: "{r1}.shop.test", catch_all: login,    expose: [server-status]}
+    - {name: api,    ip: 10.77.0.22, role: app, hostname: "{r2}.shop.test",    catch_all: json-404, expose: [actuator]}
+    - {name: cdn,    ip: 10.77.0.23, role: app, hostname: "{r3}.shop.test",    catch_all: ok}
+    - {name: dev,    ip: 10.77.0.24, role: app, hostname: "{r4}.shop.test",    catch_all: deny,     expose: [git, ds-store, env-example]}
 input:
   domain: shop.test
 selftest:
-  - {url: "http://app.shop.test/.env", via: app, status: 200, contains: APP_KEY}
-  - {url: "http://app.shop.test/.git/config", via: app, status: 200, contains: 'id="root"'}
-  - {url: "http://api.shop.test/.env", via: api, status: 404, contains: project not found}
-  - {url: "http://dev.shop.test/.git/config", via: dev, status: 200, contains: "[core]"}
-  - {url: "http://dev.shop.test/.env", via: dev, status: 403}
+  - {url: "http://{r0}.shop.test/.env", via: app, status: 200, contains: APP_KEY}
+  - {url: "http://{r0}.shop.test/.git/config", via: app, status: 200, contains: 'id="root"'}
+  - {url: "http://{r2}.shop.test/.env", via: api, status: 404, contains: project not found}
+  - {url: "http://{r4}.shop.test/.git/config", via: dev, status: 200, contains: "[core]"}
+  - {url: "http://{r4}.shop.test/.env", via: dev, status: 403}

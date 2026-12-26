@@ -339,3 +339,47 @@ input:
 		}
 	}
 }
+
+func TestReseedShufflesHostAddresses(t *testing.T) {
+	body := `id: t/web
+track: cors
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: a, type: A, value: "@a"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: a, ip: 10.77.0.20, role: cors, cors: reflect, hostname: a.shop.test}
+    - {name: b, ip: 10.77.0.21, role: cors, cors: strict, hostname: b.shop.test}
+    - {name: c, ip: 10.77.0.22, role: cors, cors: wildcard, hostname: c.shop.test}
+    - {name: d, ip: 10.77.0.23, role: cors, cors: strict, hostname: d.shop.test}
+selftest:
+  - {query: a.shop.test, via: honest, expect: 10.77.0.20}
+`
+	base, _ := loadText(t, body)
+	moved := false
+	for off := int64(1000); off <= 5000; off += 1000 {
+		s, err := loadTextWith(t, body, Options{SeedOffset: off})
+		if err != nil {
+			t.Fatal(err)
+		}
+		set := map[string]bool{}
+		for i, h := range s.World.Hosts {
+			set[h.IP] = true
+			if h.IP != base.World.Hosts[i].IP {
+				moved = true
+			}
+		}
+		if len(set) != 4 || !set["10.77.0.20"] || !set["10.77.0.23"] {
+			t.Fatalf("addresses must be the same set: %v", set)
+		}
+		if a, _ := s.Host("a"); s.Selftest[0].Expect != a.IP {
+			t.Fatalf("probe must follow its host: %s vs %s", s.Selftest[0].Expect, a.IP)
+		}
+	}
+	if !moved {
+		t.Fatal("reseeding never moved a host")
+	}
+}

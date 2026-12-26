@@ -9,17 +9,17 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: login, type: A, value: "@login"}
-        - {name: sso,   type: A, value: "@sso"}
-        - {name: help,  type: A, value: "@help"}
+        - {name: "{r0}", type: A, value: "@login"}
+        - {name: "{r1}", type: A, value: "@sso"}
+        - {name: "{r2}", type: A, value: "@help"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: login, ip: 10.77.0.20, role: crlf,      path: "/login?next=/account", inject: ["param:next"], hostname: login.shop.test}
-    - {name: sso,   ip: 10.77.0.21, role: crlf-safe, path: "/sso?next=/account",   inject: ["param:next"], hostname: sso.shop.test}
-    - {name: help,  ip: 10.77.0.22, role: reflect,   path: "/help?next=/faq",      inject: ["param:next"], hostname: help.shop.test}
+    - {name: login, ip: 10.77.0.20, role: crlf,      path: "/login?next=/account", inject: ["param:next"], hostname: "{r0}.shop.test"}
+    - {name: sso,   ip: 10.77.0.21, role: crlf-safe, path: "/sso?next=/account",   inject: ["param:next"], hostname: "{r1}.shop.test"}
+    - {name: help,  ip: 10.77.0.22, role: reflect,   path: "/help?next=/faq",      inject: ["param:next"], hostname: "{r2}.shop.test"}
 input:
   domain: shop.test
 selftest:
-  - {url: "http://login.shop.test/login?next=/x%0d%0aX-Probe:%20injected", via: login, status: 302, expect_header: "X-Probe: injected"}
-  - {url: "http://sso.shop.test/sso?next=/x%0d%0aX-Probe:%20injected", via: sso, status: 302, no_header: X-Probe}
+  - {url: "http://{r0}.shop.test/login?next=/x%0d%0aX-Probe:%20injected", via: login, status: 302, expect_header: "X-Probe: injected"}
+  - {url: "http://{r1}.shop.test/sso?next=/x%0d%0aX-Probe:%20injected", via: sso, status: 302, no_header: X-Probe}

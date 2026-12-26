@@ -9,17 +9,17 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: admin, type: A, value: "@admin"}
-        - {name: news,  type: A, value: "@news"}
-        - {name: www,   type: A, value: "@www"}
+        - {name: "{r0}", type: A, value: "@admin"}
+        - {name: "{r1}", type: A, value: "@news"}
+        - {name: "{r2}", type: A, value: "@www"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: admin,  ip: 10.77.0.20, role: hbh, hostname: admin.shop.test}
-    - {name: news,   ip: 10.77.0.21, role: default, jitter: true, hostname: news.shop.test}
-    - {name: www,    ip: 10.77.0.22, role: default, hostname: www.shop.test}
+    - {name: admin,  ip: 10.77.0.20, role: hbh, hostname: "{r0}.shop.test"}
+    - {name: news,   ip: 10.77.0.21, role: default, jitter: true, hostname: "{r1}.shop.test"}
+    - {name: www,    ip: 10.77.0.22, role: default, hostname: "{r2}.shop.test"}
 input:
   domain: shop.test
 selftest:
-  - {url: "http://admin.shop.test/", via: admin, status: 403}
-  - {url: "http://admin.shop.test/", via: admin, headers: {Connection: "keep-alive, X-Forwarded-For"}, status: 200, contains: Internal dashboard}
+  - {url: "http://{r0}.shop.test/", via: admin, status: 403}
+  - {url: "http://{r0}.shop.test/", via: admin, headers: {Connection: "keep-alive, X-Forwarded-For"}, status: 200, contains: Internal dashboard}

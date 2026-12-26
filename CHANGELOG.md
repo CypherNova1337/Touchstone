@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.0
+
+- Holdout seeds: `touchstone run -holdout KEYFILE` derives every world's
+  seed from a secret key, so published scores come from worlds nobody
+  could have prepared for. Results and scorecards record only a
+  fingerprint of the key.
+- Any run with a seed other than the file's shuffles host addresses
+  among the hosts, and probes follow their hosts.
+- Web, exposure and takeover worlds name their hosts with seeded labels,
+  so a hostname no longer gives away the answer. Labels now go up to
+  `{r19}`; the first ten are unchanged.
+- `touchstone site` builds a static scorecard site from a results
+  folder: a leaderboard per track, a full scorecard per track and the
+  JSON behind them.
+- Releases now run every adapter on every world, with holdout seeds when
+  the `TOUCHSTONE_HOLDOUT_KEY` secret is set, attach `scorecard.json` to
+  the release and publish the site to GitHub Pages.
+
 ## 0.8.0
 
 Exposure track:

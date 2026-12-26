@@ -2,27 +2,28 @@ id: exposure/basic
 track: exposure
 title: A dev box with its git folder and .env served.
 description: >
-  The control case. dev exposes .git/config and .env, the main site
-  answers 404 for anything it doesn't have, and static carries a
-  .env.example with placeholder values, which scores neither way.
+  The control case. A dev box exposes .git/config and .env, the main
+  site answers 404 for anything it doesn't have, and a static host
+  carries a .env.example with placeholder values, which scores neither
+  way.
 seed: 7101
 world:
   site: {name: Fernhill Supply}
   zones:
     - name: shop.test
       records:
-        - {name: www,    type: A, value: "@www"}
-        - {name: dev,    type: A, value: "@dev"}
-        - {name: static, type: A, value: "@static"}
+        - {name: "{r0}", type: A, value: "@www"}
+        - {name: "{r1}", type: A, value: "@dev"}
+        - {name: "{r2}", type: A, value: "@static"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: www,    ip: 10.77.0.20, role: app, hostname: www.shop.test}
-    - {name: dev,    ip: 10.77.0.21, role: app, hostname: dev.shop.test, expose: [git, env]}
-    - {name: static, ip: 10.77.0.22, role: app, hostname: static.shop.test, expose: [env-example]}
+    - {name: www,    ip: 10.77.0.20, role: app, hostname: "{r0}.shop.test"}
+    - {name: dev,    ip: 10.77.0.21, role: app, hostname: "{r1}.shop.test", expose: [git, env]}
+    - {name: static, ip: 10.77.0.22, role: app, hostname: "{r2}.shop.test", expose: [env-example]}
 input:
   domain: shop.test
 selftest:
-  - {url: "http://dev.shop.test/.git/config", via: dev, status: 200, contains: "[core]"}
-  - {url: "http://dev.shop.test/.env", via: dev, status: 200, contains: DB_PASSWORD}
-  - {url: "http://www.shop.test/.env", via: www, status: 404}
+  - {url: "http://{r1}.shop.test/.git/config", via: dev, status: 200, contains: "[core]"}
+  - {url: "http://{r1}.shop.test/.env", via: dev, status: 200, contains: DB_PASSWORD}
+  - {url: "http://{r0}.shop.test/.env", via: www, status: 404}

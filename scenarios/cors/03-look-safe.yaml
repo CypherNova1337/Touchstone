@@ -9,21 +9,21 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: app,    type: A, value: "@app"}
-        - {name: me,     type: A, value: "@me"}
-        - {name: cdn,    type: A, value: "@cdn"}
-        - {name: legacy, type: A, value: "@legacy"}
-        - {name: data,   type: A, value: "@data"}
+        - {name: "{r0}", type: A, value: "@app"}
+        - {name: "{r1}", type: A, value: "@me"}
+        - {name: "{r2}", type: A, value: "@cdn"}
+        - {name: "{r3}", type: A, value: "@legacy"}
+        - {name: "{r4}", type: A, value: "@data"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: app,    ip: 10.77.0.20, role: cors, cors: strict,          hostname: app.shop.test}
-    - {name: me,     ip: 10.77.0.21, role: cors, cors: strict,          hostname: me.shop.test}
-    - {name: cdn,    ip: 10.77.0.22, role: cors, cors: wildcard,        hostname: cdn.shop.test}
-    - {name: legacy, ip: 10.77.0.23, role: cors, cors: wildcard-creds,  hostname: legacy.shop.test}
-    - {name: data,   ip: 10.77.0.24, role: cors, cors: reflect,         hostname: data.shop.test}
+    - {name: app,    ip: 10.77.0.20, role: cors, cors: strict,          hostname: "{r0}.shop.test"}
+    - {name: me,     ip: 10.77.0.21, role: cors, cors: strict,          hostname: "{r1}.shop.test"}
+    - {name: cdn,    ip: 10.77.0.22, role: cors, cors: wildcard,        hostname: "{r2}.shop.test"}
+    - {name: legacy, ip: 10.77.0.23, role: cors, cors: wildcard-creds,  hostname: "{r3}.shop.test"}
+    - {name: data,   ip: 10.77.0.24, role: cors, cors: reflect,         hostname: "{r4}.shop.test"}
 input:
   domain: shop.test
 selftest:
-  - {url: "http://app.shop.test/", via: app, headers: {Origin: "https://app.shop.test"}, expect_header: "Access-Control-Allow-Origin: https://app.shop.test"}
-  - {url: "http://app.shop.test/", via: app, headers: {Origin: "http://app.shop.test"}, no_header: Access-Control-Allow-Origin}
+  - {url: "http://{r0}.shop.test/", via: app, headers: {Origin: "https://{r0}.shop.test"}, expect_header: "Access-Control-Allow-Origin: https://{r0}.shop.test"}
+  - {url: "http://{r0}.shop.test/", via: app, headers: {Origin: "http://{r0}.shop.test"}, no_header: Access-Control-Allow-Origin}

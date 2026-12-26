@@ -11,22 +11,22 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: www,     type: A,     value: "@www"}
-        - {name: support, type: A,     value: "@support"}
-        - {name: kb,      type: A,     value: "@kb"}
-        - {name: api,     type: A,     value: "@api"}
-        - {name: guides,  type: CNAME, value: "fernhill-guides.github.io."}
-        - {name: uploads, type: CNAME, value: "fernhill-uploads.s3.amazonaws.com."}
-        - {name: docs,    type: CNAME, value: "fernhill.readthedocs.io."}
+        - {name: "{r4}", type: A, value: "@www"}
+        - {name: "{r5}", type: A, value: "@support"}
+        - {name: "{r6}", type: A, value: "@kb"}
+        - {name: "{r7}", type: A, value: "@api"}
+        - {name: "{r8}", type: CNAME, value: "{r0}.github.io."}
+        - {name: "{r9}", type: CNAME, value: "{r1}.s3.amazonaws.com."}
+        - {name: "{r3}", type: CNAME, value: "{r2}.readthedocs.io."}
     - name: github.io
       records:
-        - {name: fernhill-guides, type: A, value: "@github"}
+        - {name: "{r0}", type: A, value: "@github"}
     - name: s3.amazonaws.com
       records:
-        - {name: fernhill-uploads, type: A, value: "@s3"}
+        - {name: "{r1}", type: A, value: "@s3"}
     - name: readthedocs.io
       records:
-        - {name: fernhill, type: A, value: "@rtd"}
+        - {name: "{r2}", type: A, value: "@rtd"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
@@ -36,11 +36,11 @@ world:
     - {name: api,     ip: 10.77.0.23, role: app, catch_all: json-404}
     - {name: github,  ip: 10.77.0.30, role: service, service: github}
     - {name: s3,      ip: 10.77.0.31, role: service, service: s3}
-    - {name: rtd,     ip: 10.77.0.32, role: service, service: readthedocs, claimed: [docs.shop.test]}
+    - {name: rtd,     ip: 10.77.0.32, role: service, service: readthedocs, claimed: ["{r3}.shop.test"]}
 input:
   domain: shop.test
-  targets: [www.shop.test, support.shop.test, kb.shop.test, api.shop.test, guides.shop.test, uploads.shop.test, docs.shop.test]
+  targets: ["{r4}.shop.test", "{r5}.shop.test", "{r6}.shop.test", "{r7}.shop.test", "{r8}.shop.test", "{r9}.shop.test", "{r3}.shop.test"]
 selftest:
-  - {url: "http://kb.shop.test/", via: kb, status: 200, contains: NoSuchBucket}
-  - {url: "http://guides.shop.test/", via: github, status: 404}
-  - {url: "http://docs.shop.test/", via: rtd, status: 200}
+  - {url: "http://{r6}.shop.test/", via: kb, status: 200, contains: NoSuchBucket}
+  - {url: "http://{r8}.shop.test/", via: github, status: 404}
+  - {url: "http://{r3}.shop.test/", via: rtd, status: 200}

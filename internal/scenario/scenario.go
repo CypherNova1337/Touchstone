@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -248,7 +249,7 @@ func (r Resolver) Honest() bool {
 	return r.HijackIP == "" && r.Drop == 0 && r.Servfail == 0 && r.QPS == 0 && !r.TCPOnly
 }
 
-var randToken = regexp.MustCompile(`\{r([0-9])\}`)
+var randToken = regexp.MustCompile(`\{r(1[0-9]|[0-9])\}`)
 
 // Options change a scenario as it loads.
 type Options struct {
@@ -273,7 +274,7 @@ func LoadWith(path string, opt Options) (*Scenario, error) {
 	}
 	labels := seedLabels(probe.Seed + opt.SeedOffset)
 	text := randToken.ReplaceAllStringFunc(string(raw), func(m string) string {
-		return labels[m[2]-'0']
+		return labels[labelIndex(m)]
 	})
 
 	s := &Scenario{}
@@ -284,6 +285,9 @@ func LoadWith(path string, opt Options) (*Scenario, error) {
 	}
 	s.Path = path
 	s.Seed += opt.SeedOffset
+	if opt.SeedOffset != 0 {
+		defer s.shuffleHosts()
+	}
 
 	if s.Input.Wordlist != "" {
 		// Wordlists are read from inside the repository only: a scenario from
@@ -298,7 +302,7 @@ func LoadWith(path string, opt Options) (*Scenario, error) {
 			return nil, fmt.Errorf("%s: wordlist: %w", path, err)
 		}
 		text := randToken.ReplaceAllStringFunc(string(data), func(m string) string {
-			return labels[m[2]-'0']
+			return labels[labelIndex(m)]
 		})
 		for _, line := range strings.Split(text, "\n") {
 			if w := strings.TrimSpace(line); w != "" && !strings.HasPrefix(w, "#") {
@@ -369,10 +373,17 @@ func repoRoot(path string) string {
 	}
 }
 
-func seedLabels(seed int64) [10]string {
+func labelIndex(token string) int {
+	n, _ := strconv.Atoi(token[2 : len(token)-1])
+	return n
+}
+
+// seedLabels makes the words {r0}..{r19} stand for. The first ten come out
+// the same as when there were only ten.
+func seedLabels(seed int64) [20]string {
 	const letters = "abcdefghijklmnopqrstuvwxyz"
 	rng := rand.New(rand.NewSource(seed))
-	var out [10]string
+	var out [20]string
 	for i := range out {
 		b := make([]byte, 7)
 		for j := range b {
@@ -875,4 +886,28 @@ func (s *Scenario) Exposures() []Exposure {
 		}
 	}
 	return out
+}
+
+// shuffleHosts deals the hosts' addresses out again from the seed, so a
+// reseeded or holdout run can't be answered by remembering which address
+// was the right one. Everything that names an address of a host follows.
+func (s *Scenario) shuffleHosts() {
+	if len(s.World.Hosts) < 2 {
+		return
+	}
+	ips := make([]string, len(s.World.Hosts))
+	for i, h := range s.World.Hosts {
+		ips[i] = h.IP
+	}
+	rand.New(rand.NewSource(s.Seed)).Shuffle(len(ips), func(i, j int) { ips[i], ips[j] = ips[j], ips[i] })
+	moved := map[string]string{}
+	for i := range s.World.Hosts {
+		moved[s.World.Hosts[i].IP] = ips[i]
+		s.World.Hosts[i].IP = ips[i]
+	}
+	for i, p := range s.Selftest {
+		if to, ok := moved[p.Expect]; ok {
+			s.Selftest[i].Expect = to
+		}
+	}
 }

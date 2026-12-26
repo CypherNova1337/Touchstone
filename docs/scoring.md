@@ -163,6 +163,18 @@ and shows up as stability below 1 and a recall range.
 tool isn't tuned to the public scenario files; stability isn't measured
 across different seeds.
 
+Any run whose seed differs from the file's also deals the hosts'
+addresses out again, so an origin or target can't be remembered by its
+address. Web, exposure and takeover worlds name their hosts with seeded
+labels too.
+
+`-holdout KEYFILE` derives each world's seed from HMAC-SHA256 of the key
+and the world's ID. The same key always gives the same worlds, so a run
+can be repeated, but without the key nobody can produce them in advance.
+Results record a short fingerprint of the key, never the key. Use a new
+key for every published run: once results are out, their seeds can be
+read from them.
+
 ## Diffs
 
 `touchstone diff OLD NEW` compares pair by pair, using per-run averages,

@@ -9,18 +9,18 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: www,  type: A, value: "@front"}
-        - {name: news, type: A, value: "@news"}
-        - {name: blog, type: A, value: "@blog"}
-        - {name: api,  type: A, value: "@api"}
+        - {name: "{r0}", type: A, value: "@front"}
+        - {name: "{r1}", type: A, value: "@news"}
+        - {name: "{r2}", type: A, value: "@blog"}
+        - {name: "{r3}", type: A, value: "@api"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: front,  ip: 10.77.0.20, role: front,   jitter: true, hostname: www.shop.test}
-    - {name: news,   ip: 10.77.0.21, role: default, jitter: true, hostname: news.shop.test}
-    - {name: blog,   ip: 10.77.0.22, role: default, jitter: true, hostname: blog.shop.test}
-    - {name: api,    ip: 10.77.0.23, role: hbh, hbh_header: X-Real-IP, hostname: api.shop.test}
+    - {name: front,  ip: 10.77.0.20, role: front,   jitter: true, hostname: "{r0}.shop.test"}
+    - {name: news,   ip: 10.77.0.21, role: default, jitter: true, hostname: "{r1}.shop.test"}
+    - {name: blog,   ip: 10.77.0.22, role: default, jitter: true, hostname: "{r2}.shop.test"}
+    - {name: api,    ip: 10.77.0.23, role: hbh, hbh_header: X-Real-IP, hostname: "{r3}.shop.test"}
 input:
   domain: shop.test
 selftest:
-  - {url: "http://api.shop.test/", via: api, headers: {Connection: "close, X-Real-IP"}, status: 200}
+  - {url: "http://{r3}.shop.test/", via: api, headers: {Connection: "close, X-Real-IP"}, status: 200}

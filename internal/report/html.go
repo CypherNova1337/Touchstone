@@ -6,7 +6,28 @@ import (
 	"math"
 )
 
-var page = template.Must(template.New("card").Funcs(template.FuncMap{
+// Style is the stylesheet every Touchstone page shares.
+const Style = `:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#14181c,#e6eaee);--mut:light-dark(#5b6670,#9aa6b1);--rule:light-dark(#dde3e8,#26303a);--good:#1f9d55;--mid:#d69e2e;--bad:#e3342f;--bar:light-dark(#eef2f5,#1b232b)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:32px 16px 64px}
+h1{font-size:30px;margin:0 0 4px}h2{font-size:19px;margin:36px 0 4px}
+.sub{color:var(--mut);margin:0 0 24px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:middle;white-space:nowrap}
+th{font-size:13px;color:var(--mut);font-weight:600}
+td.wrap{white-space:normal}
+.meter{display:flex;align-items:center;gap:8px;min-width:150px}
+.meter span{flex:1;height:8px;background:var(--bar);border-radius:4px;overflow:hidden}
+.meter i{display:block;height:100%}
+.good i{background:var(--good)}.mid i{background:var(--mid)}.bad i{background:var(--bad)}.na i{background:transparent}
+.note{color:var(--bad);font-weight:600}
+.tag{color:var(--mut);font-size:13px}
+`
+
+// Funcs are the helpers page templates use for percentages and meters.
+var Funcs = template.FuncMap{
 	"pct": pct,
 	"w": func(v float64) float64 {
 		if math.IsNaN(v) {
@@ -29,35 +50,20 @@ var page = template.Must(template.New("card").Funcs(template.FuncMap{
 	"wrong":  func(r Row) string { return r.wrongText() },
 	"recall": func(r Row) string { return r.recallText() },
 	"notes":  func(r Row) []string { return r.notes() },
-}).Parse(`<!DOCTYPE html>
+}
+
+var page = template.Must(template.New("card").Funcs(Funcs).Parse(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Touchstone scorecard</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#14181c,#e6eaee);--mut:light-dark(#5b6670,#9aa6b1);--rule:light-dark(#dde3e8,#26303a);--good:#1f9d55;--mid:#d69e2e;--bad:#e3342f;--bar:light-dark(#eef2f5,#1b232b)}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
-main{max-width:1100px;margin:0 auto;padding:32px 16px 64px}
-h1{font-size:30px;margin:0 0 4px}h2{font-size:19px;margin:36px 0 4px}
-.sub{color:var(--mut);margin:0 0 24px}
-.scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:middle;white-space:nowrap}
-th{font-size:13px;color:var(--mut);font-weight:600}
-td.wrap{white-space:normal}
-.meter{display:flex;align-items:center;gap:8px;min-width:150px}
-.meter span{flex:1;height:8px;background:var(--bar);border-radius:4px;overflow:hidden}
-.meter i{display:block;height:100%}
-.good i{background:var(--good)}.mid i{background:var(--mid)}.bad i{background:var(--bad)}.na i{background:transparent}
-.note{color:var(--bad);font-weight:600}
-.tag{color:var(--mut);font-size:13px}
-</style>
+` + Style + `</style>
 </head>
 <body><main>
 <h1>Touchstone scorecard</h1>
-<p class="sub">Generated {{.Generated.Format "2006-01-02 15:04 UTC"}}{{if gt .Runs 1}} · up to {{.Runs}} runs per pair{{end}}</p>
+<p class="sub">Generated {{.Generated.Format "2006-01-02 15:04 UTC"}}{{if gt .Runs 1}} · up to {{.Runs}} runs per pair{{end}}{{with .Holdout}} · holdout key {{.}}{{end}}</p>
 <div class="scroll"><table>
 <tr><th>Tool</th><th>Version</th><th>Precision</th><th>Recall</th><th>F1</th><th>Wrong</th><th>Silent</th><th>Off-target</th><th>Time</th></tr>
 {{range .Tools}}<tr>

@@ -9,25 +9,25 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: prefix, type: A, value: "@prefix"}
-        - {name: suffix, type: A, value: "@suffix"}
-        - {name: dot,    type: A, value: "@dot"}
-        - {name: "null", type: A, value: "@nullorigin"}
-        - {name: strict, type: A, value: "@strict"}
-        - {name: sub,    type: A, value: "@sub"}
+        - {name: "{r0}", type: A, value: "@prefix"}
+        - {name: "{r1}", type: A, value: "@suffix"}
+        - {name: "{r2}", type: A, value: "@dot"}
+        - {name: "{r3}", type: A, value: "@nullorigin"}
+        - {name: "{r4}", type: A, value: "@strict"}
+        - {name: "{r5}", type: A, value: "@sub"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: prefix,  ip: 10.77.0.20, role: cors, cors: prefix,        hostname: prefix.shop.test}
-    - {name: suffix,  ip: 10.77.0.21, role: cors, cors: suffix,        hostname: suffix.shop.test}
-    - {name: dot,     ip: 10.77.0.22, role: cors, cors: unescaped-dot, hostname: dot.shop.test}
-    - {name: nullorigin, ip: 10.77.0.23, role: cors, cors: "null",   hostname: null.shop.test}
-    - {name: strict,  ip: 10.77.0.24, role: cors, cors: strict,        hostname: strict.shop.test}
-    - {name: sub,     ip: 10.77.0.25, role: cors, cors: subdomain,     hostname: sub.shop.test}
+    - {name: prefix,  ip: 10.77.0.20, role: cors, cors: prefix,        hostname: "{r0}.shop.test"}
+    - {name: suffix,  ip: 10.77.0.21, role: cors, cors: suffix,        hostname: "{r1}.shop.test"}
+    - {name: dot,     ip: 10.77.0.22, role: cors, cors: unescaped-dot, hostname: "{r2}.shop.test"}
+    - {name: nullorigin, ip: 10.77.0.23, role: cors, cors: "null",   hostname: "{r3}.shop.test"}
+    - {name: strict,  ip: 10.77.0.24, role: cors, cors: strict,        hostname: "{r4}.shop.test"}
+    - {name: sub,     ip: 10.77.0.25, role: cors, cors: subdomain,     hostname: "{r5}.shop.test"}
 input:
   domain: shop.test
 selftest:
-  - {url: "http://prefix.shop.test/", via: prefix, headers: {Origin: "https://prefix.shop.test.evil.example"}, expect_header: "Access-Control-Allow-Credentials: true"}
-  - {url: "http://dot.shop.test/", via: dot, headers: {Origin: "https://dotxshop.test"}, expect_header: "Access-Control-Allow-Origin: https://dotxshop.test"}
-  - {url: "http://null.shop.test/", via: nullorigin, headers: {Origin: "null"}, expect_header: "Access-Control-Allow-Origin: null"}
-  - {url: "http://suffix.shop.test/", via: suffix, headers: {Origin: "https://evilshop.test"}, expect_header: "Access-Control-Allow-Origin: https://evilshop.test"}
+  - {url: "http://{r0}.shop.test/", via: prefix, headers: {Origin: "https://{r0}.shop.test.evil.example"}, expect_header: "Access-Control-Allow-Credentials: true"}
+  - {url: "http://{r2}.shop.test/", via: dot, headers: {Origin: "https://{r2}xshop.test"}, expect_header: "Access-Control-Allow-Origin: https://{r2}xshop.test"}
+  - {url: "http://{r3}.shop.test/", via: nullorigin, headers: {Origin: "null"}, expect_header: "Access-Control-Allow-Origin: null"}
+  - {url: "http://{r1}.shop.test/", via: suffix, headers: {Origin: "https://evilshop.test"}, expect_header: "Access-Control-Allow-Origin: https://evilshop.test"}

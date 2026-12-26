@@ -9,16 +9,16 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: echo, type: A, value: "@echo"}
-        - {name: safe, type: A, value: "@safe"}
-        - {name: www,  type: A, value: "@www"}
+        - {name: "{r0}", type: A, value: "@echo"}
+        - {name: "{r1}", type: A, value: "@safe"}
+        - {name: "{r2}", type: A, value: "@www"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: echo, ip: 10.77.0.20, role: crlf,      inject: [path], hostname: echo.shop.test}
-    - {name: safe, ip: 10.77.0.21, role: crlf-safe, inject: [path], hostname: safe.shop.test}
-    - {name: www,  ip: 10.77.0.22, role: default,   hostname: www.shop.test}
+    - {name: echo, ip: 10.77.0.20, role: crlf,      inject: [path], hostname: "{r0}.shop.test"}
+    - {name: safe, ip: 10.77.0.21, role: crlf-safe, inject: [path], hostname: "{r1}.shop.test"}
+    - {name: www,  ip: 10.77.0.22, role: default,   hostname: "{r2}.shop.test"}
 input:
   domain: shop.test
 selftest:
-  - {url: "http://echo.shop.test/%0d%0aX-Probe:%20injected", via: echo, status: 200, expect_header: "X-Probe: injected"}
+  - {url: "http://{r0}.shop.test/%0d%0aX-Probe:%20injected", via: echo, status: 200, expect_header: "X-Probe: injected"}
