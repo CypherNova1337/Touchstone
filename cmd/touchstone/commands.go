@@ -20,6 +20,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/score"
 	"github.com/CypherNova1337/touchstone/internal/secrets"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
+	"github.com/CypherNova1337/touchstone/internal/site"
 	"github.com/CypherNova1337/touchstone/internal/webd"
 	"github.com/CypherNova1337/touchstone/internal/world"
 	"github.com/CypherNova1337/touchstone/internal/zone"
@@ -546,5 +547,27 @@ func cmdDiff(args []string) error {
 	if regressions > 0 {
 		return fmt.Errorf("%w: %d regression(s)", errGate, regressions)
 	}
+	return nil
+}
+
+func cmdSite(args []string) error {
+	fs := flag.NewFlagSet("site", flag.ExitOnError)
+	out := fs.String("out", "site", "folder to write the site into")
+	repo := fs.String("repo", "https://github.com/CypherNova1337/touchstone", "repository linked from the site; empty for none")
+	fs.Parse(args)
+	if fs.NArg() != 1 {
+		return fmt.Errorf("usage: touchstone site [-out DIR] RESULTS")
+	}
+	results, err := report.Load(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	if len(results) == 0 {
+		return fmt.Errorf("no results in %s", fs.Arg(0))
+	}
+	if err := site.Write(*out, version, *repo, results); err != nil {
+		return err
+	}
+	fmt.Printf("site written to %s\n", *out)
 	return nil
 }

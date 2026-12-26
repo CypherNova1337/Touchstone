@@ -43,6 +43,7 @@ type Job struct {
 	Run        int    // 1-based repeat number
 	SeedOffset int64  // passed to scenario.LoadWith; the scenario given to Run must match
 	Subnet     string // the run's own subnet in docker mode; empty keeps the scenario's
+	Holdout    string // fingerprint of the holdout key the seed came from, if any
 }
 
 type Result struct {
@@ -55,6 +56,7 @@ type Result struct {
 	Run          int            `json:"run"`
 	Seed         int64          `json:"seed"`
 	SeedOffset   int64          `json:"seed_offset"`
+	Holdout      string         `json:"holdout_key,omitempty"`
 	ScenarioPath string         `json:"scenario_path"`
 	Output       adapter.Output `json:"output"`
 	Dir          string         `json:"-"`
@@ -105,7 +107,7 @@ func Run(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job) (*Result, e
 	res := &Result{
 		Tool: a.Name, ToolVersion: a.Version, Reviewed: a.Reviewed,
 		Scenario: s.ID, Track: s.Track, Title: s.Title, When: time.Now(),
-		Run: j.Run, Seed: s.Seed, SeedOffset: j.SeedOffset, ScenarioPath: s.Path, Output: a.Output,
+		Run: j.Run, Seed: s.Seed, SeedOffset: j.SeedOffset, Holdout: j.Holdout, ScenarioPath: s.Path, Output: a.Output,
 	}
 	var err error
 	if o.Local {

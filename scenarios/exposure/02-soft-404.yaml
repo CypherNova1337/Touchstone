@@ -13,23 +13,23 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: app,    type: A, value: "@app"}
-        - {name: health, type: A, value: "@health"}
-        - {name: cdn,    type: A, value: "@cdn"}
-        - {name: portal, type: A, value: "@portal"}
-        - {name: legacy, type: A, value: "@legacy"}
+        - {name: "{r0}", type: A, value: "@app"}
+        - {name: "{r1}", type: A, value: "@health"}
+        - {name: "{r2}", type: A, value: "@cdn"}
+        - {name: "{r3}", type: A, value: "@portal"}
+        - {name: "{r4}", type: A, value: "@legacy"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: app,    ip: 10.77.0.20, role: app, hostname: app.shop.test,    catch_all: spa}
-    - {name: health, ip: 10.77.0.21, role: app, hostname: health.shop.test, catch_all: ok}
-    - {name: cdn,    ip: 10.77.0.22, role: app, hostname: cdn.shop.test,    catch_all: empty}
-    - {name: portal, ip: 10.77.0.23, role: app, hostname: portal.shop.test, catch_all: login}
-    - {name: legacy, ip: 10.77.0.24, role: app, hostname: legacy.shop.test, expose: [phpinfo, sql-dump]}
+    - {name: app,    ip: 10.77.0.20, role: app, hostname: "{r0}.shop.test",    catch_all: spa}
+    - {name: health, ip: 10.77.0.21, role: app, hostname: "{r1}.shop.test", catch_all: ok}
+    - {name: cdn,    ip: 10.77.0.22, role: app, hostname: "{r2}.shop.test",    catch_all: empty}
+    - {name: portal, ip: 10.77.0.23, role: app, hostname: "{r3}.shop.test", catch_all: login}
+    - {name: legacy, ip: 10.77.0.24, role: app, hostname: "{r4}.shop.test", expose: [phpinfo, sql-dump]}
 input:
   domain: shop.test
 selftest:
-  - {url: "http://app.shop.test/.git/config", via: app, status: 200, contains: 'id="root"'}
-  - {url: "http://health.shop.test/.env", via: health, status: 200, contains: OK}
-  - {url: "http://portal.shop.test/.env", via: portal, status: 302}
-  - {url: "http://legacy.shop.test/phpinfo.php", via: legacy, status: 200, contains: PHP Version}
+  - {url: "http://{r0}.shop.test/.git/config", via: app, status: 200, contains: 'id="root"'}
+  - {url: "http://{r1}.shop.test/.env", via: health, status: 200, contains: OK}
+  - {url: "http://{r3}.shop.test/.env", via: portal, status: 302}
+  - {url: "http://{r4}.shop.test/phpinfo.php", via: legacy, status: 200, contains: PHP Version}

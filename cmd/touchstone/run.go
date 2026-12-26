@@ -1,6 +1,10 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"flag"
 	"fmt"
 	"math"
@@ -27,12 +31,13 @@ const defaultPool = "10.201.0.0/16"
 const reseedStep = 1000
 
 type job struct {
-	a     *adapter.Adapter
-	path  string
-	id    string
-	track string
-	run   int
-	seed  int64
+	a       *adapter.Adapter
+	path    string
+	id      string
+	track   string
+	run     int
+	seed    int64
+	holdout string
 }
 
 func cmdRun(args []string) error {
@@ -43,6 +48,7 @@ func cmdRun(args []string) error {
 	out := fs.String("out", "", "results folder (default results/<date-time>)")
 	repeat := fs.Int("repeat", 1, "runs per tool and scenario")
 	reseed := fs.Bool("reseed", false, "give every repeat new seeded labels, so answers can't be memorized")
+	holdoutFile := fs.String("holdout", "", "file holding a secret key: every world gets a seed derived from it, which nobody without the key can predict")
 	parallel := fs.Int("parallel", 1, "runs at the same time (docker mode only)")
 	pool := fs.String("subnet-pool", defaultPool, "range that parallel runs take their /24 networks from")
 	gate := fs.String("fail-under", "", "exit 3 if any tool is below these, e.g. precision=0.95,recall=0.8")
@@ -108,6 +114,14 @@ func cmdRun(args []string) error {
 	td, _ := filepath.Abs(*toolsDir)
 	opts := runner.Options{Local: *local, BaseImage: *base, ToolsDir: td, RangeBinary: *rangeBin, OutDir: *out}
 
+	var key []byte
+	var keyID string
+	if *holdoutFile != "" {
+		if key, keyID, err = readHoldoutKey(*holdoutFile); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "holdout seeds from key %s\n", keyID)
+	}
 	var jobs []job
 	for _, a := range ads {
 		for _, s := range scens {
@@ -116,10 +130,13 @@ func cmdRun(args []string) error {
 			}
 			for r := 1; r <= *repeat; r++ {
 				var off int64
-				if *reseed {
-					off = int64(r-1) * reseedStep
+				if key != nil {
+					off = holdoutOffset(key, s.ID)
 				}
-				jobs = append(jobs, job{a: a, path: s.Path, id: s.ID, track: s.Track, run: r, seed: off})
+				if *reseed {
+					off += int64(r-1) * reseedStep
+				}
+				jobs = append(jobs, job{a: a, path: s.Path, id: s.ID, track: s.Track, run: r, seed: off, holdout: keyID})
 			}
 		}
 	}
@@ -185,7 +202,7 @@ func runOne(j job, opts runner.Options, subnet string) *runner.Result {
 	if err != nil {
 		return &runner.Result{Tool: j.a.Name, Scenario: j.id, Track: j.track, Run: j.run, Error: err.Error()}
 	}
-	r, _ := runner.Run(j.a, s, opts, runner.Job{Run: j.run, SeedOffset: j.seed, Subnet: subnet})
+	r, _ := runner.Run(j.a, s, opts, runner.Job{Run: j.run, SeedOffset: j.seed, Subnet: subnet, Holdout: j.holdout})
 	return r
 }
 
@@ -292,4 +309,35 @@ func checkGate(c report.Card, th map[string]float64) error {
 		return nil
 	}
 	return fmt.Errorf("%w:\n%s", errGate, strings.Join(fails, "\n"))
+}
+
+// readHoldoutKey loads a holdout key and names it by a short fingerprint,
+// which is all that ends up in results.
+func readHoldoutKey(path string) ([]byte, string, error) {
+	st, err := os.Stat(path)
+	if err != nil {
+		return nil, "", err
+	}
+	if st.Mode().Perm()&0o077 != 0 {
+		fmt.Fprintf(os.Stderr, "warning: %s can be read by other users; chmod 600 it\n", path)
+	}
+	key, err := os.ReadFile(path)
+	if err != nil {
+		return nil, "", err
+	}
+	key = []byte(strings.TrimSpace(string(key)))
+	if len(key) < 16 {
+		return nil, "", fmt.Errorf("holdout key in %s is too short: use at least 16 random bytes", path)
+	}
+	sum := sha256.Sum256(append([]byte("touchstone holdout key "), key...))
+	return key, hex.EncodeToString(sum[:6]), nil
+}
+
+// holdoutOffset is a world's seed offset under a holdout key: far above
+// the offsets -reseed uses, and the same every time for the same key.
+func holdoutOffset(key []byte, id string) int64 {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(id))
+	v := binary.BigEndian.Uint64(m.Sum(nil))
+	return 1<<32 + int64(v%(1<<40))*reseedStep
 }

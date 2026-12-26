@@ -39,6 +39,7 @@ func Load(dir string) ([]runner.Result, error) {
 type Card struct {
 	Generated time.Time   `json:"generated"`
 	Runs      int         `json:"runs_per_pair"`
+	Holdout   string      `json:"holdout_key,omitempty"` // fingerprint of the key every run's seed came from
 	Tools     []ToolTotal `json:"tools"`
 	Scenarios []Scenario  `json:"scenarios"`
 }
@@ -108,6 +109,13 @@ func f1(p, r float64) float64 {
 // summed over every run before dividing, so bigger worlds weigh more.
 func Build(results []runner.Result) Card {
 	card := Card{Generated: time.Now().UTC()}
+	for i, r := range results {
+		if i == 0 {
+			card.Holdout = r.Holdout
+		} else if r.Holdout != card.Holdout {
+			card.Holdout = "mixed"
+		}
+	}
 	tools := map[string]*ToolTotal{}
 	type key struct{ tool, scen string }
 	groups := map[key][]runner.Result{}
@@ -294,6 +302,9 @@ func md(s string) string {
 func Markdown(c Card) string {
 	var b strings.Builder
 	b.WriteString("# Touchstone scorecard\n\n")
+	if note := holdoutNote(c.Holdout); note != "" {
+		b.WriteString(note + "\n\n")
+	}
 	if c.Runs > 1 {
 		fmt.Fprintf(&b, "Up to %d runs per tool and scenario. Recall ranges show the worst and best run.\n\n", c.Runs)
 	}
@@ -387,4 +398,14 @@ func firstLine(s string) string {
 		return s[:i]
 	}
 	return s
+}
+
+func holdoutNote(key string) string {
+	switch key {
+	case "":
+		return ""
+	case "mixed":
+		return "Runs came from different holdout keys, or some from public seeds."
+	}
+	return "Seeds were derived from holdout key " + key + ", so no tool could have been tuned to these worlds."
 }

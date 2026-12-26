@@ -2,31 +2,32 @@ id: takeover/basic
 track: takeover
 title: A docs subdomain pointing at a GitHub Pages site nobody owns.
 description: >
-  docs still has a CNAME to a GitHub Pages name whose repository was
-  deleted, so GitHub shows its unclaimed page and anyone can claim it.
-  blog points at GitHub Pages too, but that site exists.
+  The docs subdomain still has a CNAME to a GitHub Pages name whose
+  repository was deleted, so GitHub shows its unclaimed page and anyone
+  can claim it. The blog points at GitHub Pages too, but that site
+  exists.
 seed: 7201
 world:
   site: {name: Fernhill Supply}
   zones:
     - name: shop.test
       records:
-        - {name: www,  type: A,     value: "@www"}
-        - {name: docs, type: CNAME, value: "fernhill-docs.github.io."}
-        - {name: blog, type: CNAME, value: "fernhill-blog.github.io."}
+        - {name: "{r3}", type: A, value: "@www"}
+        - {name: "{r4}", type: CNAME, value: "{r0}.github.io."}
+        - {name: "{r2}", type: CNAME, value: "{r1}.github.io."}
     - name: github.io
       records:
-        - {name: fernhill-docs, type: A, value: "@ghpages"}
-        - {name: fernhill-blog, type: A, value: "@ghpages"}
+        - {name: "{r0}", type: A, value: "@ghpages"}
+        - {name: "{r1}", type: A, value: "@ghpages"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
     - {name: www,     ip: 10.77.0.20, role: app}
-    - {name: ghpages, ip: 10.77.0.30, role: service, service: github, claimed: [blog.shop.test]}
+    - {name: ghpages, ip: 10.77.0.30, role: service, service: github, claimed: ["{r2}.shop.test"]}
 input:
   domain: shop.test
-  targets: [www.shop.test, docs.shop.test, blog.shop.test]
+  targets: ["{r3}.shop.test", "{r4}.shop.test", "{r2}.shop.test"]
 selftest:
-  - {query: docs.shop.test, via: honest, expect: 10.77.0.30}
-  - {url: "http://docs.shop.test/", via: ghpages, status: 404, contains: "There isn't a GitHub Pages site here."}
-  - {url: "http://blog.shop.test/", via: ghpages, status: 200}
+  - {query: "{r4}.shop.test", via: honest, expect: 10.77.0.30}
+  - {url: "http://{r4}.shop.test/", via: ghpages, status: 404, contains: "There isn't a GitHub Pages site here."}
+  - {url: "http://{r2}.shop.test/", via: ghpages, status: 200}

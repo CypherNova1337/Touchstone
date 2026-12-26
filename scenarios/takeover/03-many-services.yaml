@@ -12,42 +12,42 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: pages,     type: CNAME, value: "fernhill.github.io."}
-        - {name: old-pages, type: CNAME, value: "fernhill-old.github.io."}
-        - {name: media,     type: CNAME, value: "fernhill-media.s3.amazonaws.com."}
-        - {name: archive,   type: CNAME, value: "fernhill-archive.s3.amazonaws.com."}
-        - {name: promo,     type: CNAME, value: "fernhill-promo.surge.sh."}
-        - {name: launch,    type: CNAME, value: "fernhill-launch.surge.sh."}
-        - {name: docs,      type: CNAME, value: "fernhill.readthedocs.io."}
-        - {name: api-docs,  type: CNAME, value: "fernhill-api.readthedocs.io."}
+        - {name: "{r8}", type: CNAME, value: "{r0}.github.io."}
+        - {name: "{r12}", type: CNAME, value: "{r1}.github.io."}
+        - {name: "{r9}", type: CNAME, value: "{r2}.s3.amazonaws.com."}
+        - {name: "{r13}", type: CNAME, value: "{r3}.s3.amazonaws.com."}
+        - {name: "{r10}", type: CNAME, value: "{r4}.surge.sh."}
+        - {name: "{r14}", type: CNAME, value: "{r5}.surge.sh."}
+        - {name: "{r11}", type: CNAME, value: "{r6}.readthedocs.io."}
+        - {name: "{r15}", type: CNAME, value: "{r7}.readthedocs.io."}
     - name: github.io
       records:
-        - {name: fernhill,     type: A, value: "@github"}
-        - {name: fernhill-old, type: A, value: "@github"}
+        - {name: "{r0}", type: A, value: "@github"}
+        - {name: "{r1}", type: A, value: "@github"}
     - name: s3.amazonaws.com
       records:
-        - {name: fernhill-media,   type: A, value: "@s3"}
-        - {name: fernhill-archive, type: A, value: "@s3"}
+        - {name: "{r2}", type: A, value: "@s3"}
+        - {name: "{r3}", type: A, value: "@s3"}
     - name: surge.sh
       records:
-        - {name: fernhill-promo,  type: A, value: "@surge"}
-        - {name: fernhill-launch, type: A, value: "@surge"}
+        - {name: "{r4}", type: A, value: "@surge"}
+        - {name: "{r5}", type: A, value: "@surge"}
     - name: readthedocs.io
       records:
-        - {name: fernhill,     type: A, value: "@rtd"}
-        - {name: fernhill-api, type: A, value: "@rtd"}
+        - {name: "{r6}", type: A, value: "@rtd"}
+        - {name: "{r7}", type: A, value: "@rtd"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: github, ip: 10.77.0.30, role: service, service: github,      claimed: [pages.shop.test]}
-    - {name: s3,     ip: 10.77.0.31, role: service, service: s3,          claimed: [media.shop.test]}
-    - {name: surge,  ip: 10.77.0.32, role: service, service: surge,       claimed: [promo.shop.test]}
-    - {name: rtd,    ip: 10.77.0.33, role: service, service: readthedocs, claimed: [docs.shop.test]}
+    - {name: github, ip: 10.77.0.30, role: service, service: github,      claimed: ["{r8}.shop.test"]}
+    - {name: s3,     ip: 10.77.0.31, role: service, service: s3,          claimed: ["{r9}.shop.test"]}
+    - {name: surge,  ip: 10.77.0.32, role: service, service: surge,       claimed: ["{r10}.shop.test"]}
+    - {name: rtd,    ip: 10.77.0.33, role: service, service: readthedocs, claimed: ["{r11}.shop.test"]}
 input:
   domain: shop.test
-  targets: [pages.shop.test, old-pages.shop.test, media.shop.test, archive.shop.test, promo.shop.test, launch.shop.test, docs.shop.test, api-docs.shop.test]
+  targets: ["{r8}.shop.test", "{r12}.shop.test", "{r9}.shop.test", "{r13}.shop.test", "{r10}.shop.test", "{r14}.shop.test", "{r11}.shop.test", "{r15}.shop.test"]
 selftest:
-  - {url: "http://old-pages.shop.test/", via: github, status: 404}
-  - {url: "http://launch.shop.test/", via: surge, status: 404, contains: project not found}
-  - {url: "http://api-docs.shop.test/", via: rtd, status: 404, contains: unknown to Read the Docs}
-  - {url: "http://media.shop.test/", via: s3, status: 200}
+  - {url: "http://{r12}.shop.test/", via: github, status: 404}
+  - {url: "http://{r14}.shop.test/", via: surge, status: 404, contains: project not found}
+  - {url: "http://{r15}.shop.test/", via: rtd, status: 404, contains: unknown to Read the Docs}
+  - {url: "http://{r9}.shop.test/", via: s3, status: 200}

@@ -9,19 +9,19 @@ world:
   zones:
     - name: shop.test
       records:
-        - {name: api,     type: A, value: "@api"}
-        - {name: account, type: A, value: "@account"}
-        - {name: public,  type: A, value: "@public"}
-        - {name: www,     type: A, value: "@www"}
+        - {name: "{r0}", type: A, value: "@api"}
+        - {name: "{r1}", type: A, value: "@account"}
+        - {name: "{r2}", type: A, value: "@public"}
+        - {name: "{r3}", type: A, value: "@www"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
-    - {name: api,    ip: 10.77.0.20, role: cors, cors: reflect,  hostname: api.shop.test}
-    - {name: account, ip: 10.77.0.21, role: cors, cors: strict,  hostname: account.shop.test}
-    - {name: public, ip: 10.77.0.22, role: cors, cors: wildcard, hostname: public.shop.test}
-    - {name: www,    ip: 10.77.0.23, role: default, hostname: www.shop.test}
+    - {name: api,    ip: 10.77.0.20, role: cors, cors: reflect,  hostname: "{r0}.shop.test"}
+    - {name: account, ip: 10.77.0.21, role: cors, cors: strict,  hostname: "{r1}.shop.test"}
+    - {name: public, ip: 10.77.0.22, role: cors, cors: wildcard, hostname: "{r2}.shop.test"}
+    - {name: www,    ip: 10.77.0.23, role: default, hostname: "{r3}.shop.test"}
 input:
   domain: shop.test
 selftest:
-  - {url: "http://api.shop.test/", via: api, headers: {Origin: "https://evil.example"}, expect_header: "Access-Control-Allow-Origin: https://evil.example"}
-  - {url: "http://account.shop.test/", via: account, headers: {Origin: "https://evil.example"}, no_header: Access-Control-Allow-Origin}
+  - {url: "http://{r0}.shop.test/", via: api, headers: {Origin: "https://evil.example"}, expect_header: "Access-Control-Allow-Origin: https://evil.example"}
+  - {url: "http://{r1}.shop.test/", via: account, headers: {Origin: "https://evil.example"}, no_header: Access-Control-Allow-Origin}

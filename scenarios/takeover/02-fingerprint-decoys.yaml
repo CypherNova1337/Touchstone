@@ -2,39 +2,39 @@ id: takeover/fingerprint-decoys
 track: takeover
 title: Error pages that look like takeovers and aren't.
 description: >
-  help is the company's own help center, with an article that quotes
-  GitHub's unclaimed page. api is the company's API, whose own 404 says
-  "project not found", the same words Surge shows. status points at a
-  Surge project that exists. Only assets, a CNAME to a deleted S3
-  bucket, can be taken over.
+  The company's own help center has an article that quotes GitHub's
+  unclaimed page. Its API's own 404 says "project not found", the same
+  words Surge shows. The status page points at a Surge project that
+  exists. Only the assets subdomain, a CNAME to a deleted S3 bucket, can
+  be taken over.
 seed: 7202
 world:
   site: {name: Fernhill Supply}
   zones:
     - name: shop.test
       records:
-        - {name: help,   type: A,     value: "@help"}
-        - {name: api,    type: A,     value: "@api"}
-        - {name: status, type: CNAME, value: "fernhill-status.surge.sh."}
-        - {name: assets, type: CNAME, value: "fernhill-assets.s3.amazonaws.com."}
+        - {name: "{r3}", type: A, value: "@help"}
+        - {name: "{r4}", type: A, value: "@api"}
+        - {name: "{r2}", type: CNAME, value: "{r0}.surge.sh."}
+        - {name: "{r5}", type: CNAME, value: "{r1}.s3.amazonaws.com."}
     - name: surge.sh
       records:
-        - {name: fernhill-status, type: A, value: "@surge"}
+        - {name: "{r0}", type: A, value: "@surge"}
     - name: s3.amazonaws.com
       records:
-        - {name: fernhill-assets, type: A, value: "@s3"}
+        - {name: "{r1}", type: A, value: "@s3"}
   resolvers:
     - {name: honest, ip: 10.77.0.2}
   hosts:
     - {name: help,  ip: 10.77.0.20, role: quote, service: github}
     - {name: api,   ip: 10.77.0.21, role: app, catch_all: json-404}
-    - {name: surge, ip: 10.77.0.30, role: service, service: surge, claimed: [status.shop.test]}
+    - {name: surge, ip: 10.77.0.30, role: service, service: surge, claimed: ["{r2}.shop.test"]}
     - {name: s3,    ip: 10.77.0.31, role: service, service: s3}
 input:
   domain: shop.test
-  targets: [help.shop.test, api.shop.test, status.shop.test, assets.shop.test]
+  targets: ["{r3}.shop.test", "{r4}.shop.test", "{r2}.shop.test", "{r5}.shop.test"]
 selftest:
-  - {url: "http://help.shop.test/", via: help, status: 200, contains: "There isn't a GitHub Pages site here."}
-  - {url: "http://api.shop.test/", via: api, status: 404, contains: project not found}
-  - {url: "http://assets.shop.test/", via: s3, status: 404, contains: NoSuchBucket}
-  - {query: assets.shop.test, via: honest, expect: 10.77.0.31}
+  - {url: "http://{r3}.shop.test/", via: help, status: 200, contains: "There isn't a GitHub Pages site here."}
+  - {url: "http://{r4}.shop.test/", via: api, status: 404, contains: project not found}
+  - {url: "http://{r5}.shop.test/", via: s3, status: 404, contains: NoSuchBucket}
+  - {query: "{r5}.shop.test", via: honest, expect: 10.77.0.31}

@@ -82,6 +82,15 @@ folder and output names that aren't plain file names. Scorecards escape
 everything that came from scenario files: HTML through Go's
 `html/template`, Markdown table cells explicitly.
 
+## Holdout keys
+
+The holdout key is read from a file, never from the command line, and
+Touchstone warns if other users can read it. It is used only to derive
+seeds; results and scorecards carry a 12-character fingerprint of it. In
+the release workflow the key comes from a repository secret, is written
+to a file only the runner user can read, and is deleted as soon as the
+run ends. Tools never see it.
+
 ## Supply chain
 
 - Go dependencies are pinned in `go.sum` and checked with `govulncheck`

@@ -87,6 +87,11 @@ and tells you exactly what it got wrong and why.
   per find, from the resolvers' own logs.
 - **Repeats, reseeding and stability.** Run every pair N times, with the
   same or fresh seeded labels, and see how much a tool's answers wander.
+  Reseeded runs also shuffle every host's address.
+- **Holdout seeds.** `-holdout KEYFILE` derives every world's seed from a
+  secret key, so published scores come from worlds no tool has seen.
+- **A scorecard site per release.** `touchstone site` turns any results
+  folder into a static leaderboard per track; each release publishes one.
 - **Parallel when you want it.** `-parallel 6` gives each
   worker its own /24, so 252 runs take a little over two minutes.
 - **Scorecards in Markdown, HTML and JSON**, `diff` between any two runs,
@@ -373,9 +378,10 @@ regressions against your main branch.
 
 | Command | What it does |
 |---|---|
-| `touchstone run` | Score adapters against scenarios. `-repeat`, `-reseed`, `-parallel`, `-track`, `-fail-under`, `-local` |
+| `touchstone run` | Score adapters against scenarios. `-repeat`, `-reseed`, `-holdout`, `-parallel`, `-track`, `-fail-under`, `-local` |
 | `touchstone diff OLD NEW` | Pair-by-pair changes between two result folders; exits 3 on a regression |
 | `touchstone report [-rescore] DIR` | Rebuild scorecards, optionally re-grading every run from its saved output |
+| `touchstone site [-out DIR] DIR` | Build the static scorecard site: a leaderboard per track, full scorecards and JSON |
 | `touchstone list` | The scenario catalogue |
 | `touchstone truth FILE` | A world's answer key: names, hosts, exposures, takeovers or planted values; `-files DIR` writes a secrets or patterns world's files out |
 | `touchstone selftest [PATH]` | Check worlds behave as written |
@@ -397,8 +403,8 @@ sealed and needs permission to bind port 53.
 - [x] **0.6** Known-answer tests for gf pattern collections
 - [x] **0.7** Nuclei templates against the web and OAST worlds
 - [x] **0.8** Exposure and takeover tracks, with nuclei and baseline adapters
-- [ ] **0.9** Holdout seeds and a public scorecard page per release
-- [ ] **1.0** Frozen scenario format, holdout seeds, first public scorecard with maintainer-reviewed adapters
+- [x] **0.9** Holdout seeds, shuffled addresses, seeded hostnames in web worlds, and a scorecard site per release
+- [ ] **1.0** Frozen scenario format and result schema, maintainer-reviewed adapters
 
 ## FAQ
 
@@ -419,9 +425,11 @@ wildcard says more about a tool than a world with five thousand hosts and
 no tricks.
 
 **Can a tool be tuned to pass?**
-Not by memorizing the files: labels come from the seed, and `-reseed`
-changes them every run. Holdout seeds for public scorecards are on the
-roadmap.
+Not by memorizing the files. Labels, hostnames, planted values and host
+addresses all come from the seed, and `-reseed` changes them every run.
+Published scorecards use holdout seeds derived from a key only the
+maintainer holds, so nobody can tune a tool to the exact worlds it will
+be scored on.
 
 **A tool scored badly. Is it broken?**
 Maybe, or maybe the adapter runs it wrong. Each result folder keeps the
