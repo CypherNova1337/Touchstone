@@ -175,7 +175,7 @@ own world takes one YAML file: see [docs/scenarios.md](docs/scenarios.md).
 | `shuffledns` | [shuffledns](https://github.com/projectdiscovery/shuffledns) v1.2.1 | brute force with trusted resolvers |
 | `dnsx` | [dnsx](https://github.com/projectdiscovery/dnsx) v1.3.1 | brute force with `-auto-wildcard` |
 | `alterx+dnsx` | [alterx](https://github.com/projectdiscovery/alterx) v0.1.0 + dnsx | permutations of the seeds |
-| `dns-helix` | [dns-helix](https://github.com/CypherNova1337/dns-helix) v1.0.2 | permutations of the seeds |
+| `dns-helix` | [dns-helix](https://github.com/CypherNova1337/dns-helix) 1.2.0 | permutations of the seeds |
 | `voidorigin` | [VoidOrigin](https://github.com/CypherNova1337/VoidOrigin) 2.1.0 | origin verification of a candidate list |
 | `hakoriginfinder` | [hakoriginfinder](https://github.com/hakluke/hakoriginfinder) | Levenshtein match of candidates against the site |
 | `exact-hash` | curl + sha256 | the naive baseline: identical body or nothing |

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -98,6 +99,11 @@ func cmdRun(args []string) error {
 			return fmt.Errorf("on %s, build a linux copy (GOOS=linux CGO_ENABLED=0 go build ./cmd/touchstone) and pass it with -range-binary", runtime.GOOS)
 		}
 		*rangeBin, _ = os.Executable()
+	}
+	if !*local {
+		if out, err := exec.Command("docker", "version", "--format", "{{.Server.Version}}").CombinedOutput(); err != nil {
+			return fmt.Errorf("can't reach Docker (is the daemon running?): %s", strings.TrimSpace(string(out)))
+		}
 	}
 	td, _ := filepath.Abs(*toolsDir)
 	opts := runner.Options{Local: *local, BaseImage: *base, ToolsDir: td, RangeBinary: *rangeBin, OutDir: *out}
