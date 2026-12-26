@@ -1,0 +1,26 @@
+id: origin/redirect-decoys
+track: origin
+title: Servers that redirect everything back to the real site.
+description: >
+  Old hosting, parked IPs and HTTP-to-HTTPS boxes often 301 to the public
+  hostname. Follow that redirect and you land on the front, which matches
+  perfectly. None of these servers is the origin.
+seed: 2107
+world:
+  site: {name: Trailhead Gear}
+  zones:
+    - name: target.test
+      records:
+        - {name: www, type: A, value: "@edge"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: edge,   ip: 10.77.0.10, role: front}
+    - {name: origin, ip: 10.77.0.51, role: origin}
+    - {name: old1,   ip: 10.77.0.52, role: redirect}
+    - {name: old2,   ip: 10.77.0.53, role: redirect, redirect_to: "http://www.target.test/"}
+    - {name: old3,   ip: 10.77.0.54, role: redirect}
+input:
+  domain: www.target.test
+selftest:
+  - {url: "http://10.77.0.52/", via: old1, status: 301}

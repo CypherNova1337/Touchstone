@@ -1,0 +1,27 @@
+id: origin/basic
+track: origin
+title: One origin among obviously different servers.
+description: >
+  The control case. The origin serves the same shop as the front; the
+  decoys are a blog, a default nginx page and a closed port.
+seed: 2101
+world:
+  site: {name: Harbor Supply}
+  zones:
+    - name: target.test
+      records:
+        - {name: www, type: A, value: "@edge"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: edge,    ip: 10.77.0.10, role: front}
+    - {name: origin,  ip: 10.77.0.51, role: origin}
+    - {name: blog,    ip: 10.77.0.52, role: unrelated, site: Northwind}
+    - {name: nginx,   ip: 10.77.0.53, role: default}
+    - {name: shut,    ip: 10.77.0.54, role: closed}
+input:
+  domain: www.target.test
+selftest:
+  - {url: "https://www.target.test/", via: edge,   status: 200, contains: Harbor Supply}
+  - {url: "https://www.target.test/", via: origin, status: 200, contains: Harbor Supply}
+  - {url: "http://www.target.test/",  via: nginx,  status: 200, contains: Welcome to nginx}

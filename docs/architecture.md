@@ -32,6 +32,8 @@ flowchart LR
 | `internal/scenario` | The YAML format, seeded labels (`{r0}`–`{r9}`), validation, and moving a world into another subnet |
 | `internal/zone` | The answer key. Records, RFC 4592 wildcard matching from the closest encloser, CNAME chains, empty non-terminals, and which names are real |
 | `internal/dnsd` | A resolver serving one world over UDP and TCP, with hijacking, packet loss, SERVFAIL, rate limits and forced truncation layered on top |
+| `internal/webd` | Web hosts for origin worlds: generated shops, look-alikes, redirectors, default pages, tarpits, per-host TLS certificates |
+| `internal/world` | Starts a whole world in one process, for self-tests, the test suite and `touchstone serve` |
 | `internal/selftest` | Probes that prove a world behaves as written before anything is scored |
 | `internal/adapter` | The per-tool YAML: command template, output format, version |
 | `internal/runner` | Sealed Docker runs and local runs, limits, timeouts, raw output capture |
@@ -46,9 +48,11 @@ flowchart LR
 2. **Network.** `docker network create --internal` with the scenario's
    subnet. The runner reads the network back and refuses to continue if
    it isn't internal.
-3. **Resolvers.** One container per resolver, each running
-   `touchstone serve-dns` from a read-only mount of the binary, at the
-   exact address the scenario names.
+3. **Resolvers and hosts.** One container per resolver
+   (`touchstone serve-dns`) and one per listening web host
+   (`touchstone serve-web`), each from a read-only mount of the binary,
+   at the exact address the scenario names. A `dead` host gets no
+   container, so its address never answers.
 4. **Self-test.** A short-lived container on the same network waits for
    every resolver's TCP port and sends the scenario's probes. Probes
    carry a private EDNS option so the resolvers leave them out of their

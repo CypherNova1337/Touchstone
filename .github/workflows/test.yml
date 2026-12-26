@@ -27,10 +27,12 @@ jobs:
           go-version-file: go.mod
       - run: CGO_ENABLED=0 go build -o touchstone ./cmd/touchstone
       - run: ./scripts/install-tools.sh
-      - name: Score puredns in sealed docker networks
-        run: ./touchstone run -q -tool adapters/puredns.yaml -scenario scenarios -parallel 4 -out results/ci -fail-under precision=0.95
+      - name: DNS track, puredns
+        run: ./touchstone run -q -tool adapters/puredns.yaml -track dns -parallel 4 -out results/ci/dns -fail-under precision=0.95
+      - name: Origin track, voidorigin
+        run: ./touchstone run -q -tool adapters/voidorigin.yaml -track origin -parallel 4 -out results/ci/origin -fail-under precision=0.95,recall=0.95
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: scorecard
-          path: results/ci/scorecard.*
+          path: results/ci/*/scorecard.*

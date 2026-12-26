@@ -16,6 +16,8 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/runner"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
+	"github.com/CypherNova1337/touchstone/internal/webd"
+	"github.com/CypherNova1337/touchstone/internal/world"
 	"github.com/CypherNova1337/touchstone/internal/zone"
 )
 
@@ -41,18 +43,25 @@ func cmdSelftest(args []string) error {
 	}
 	failed := 0
 	for _, s := range scens {
-		var addrOf func(string) string
+		var addrOf func(string, int) string
 		stop := func() {}
 		if *inside {
 			if err := waitTCP(s, 15*time.Second); err != nil {
 				return err
 			}
-			addrOf = func(n string) string { r, _ := s.Resolver(n); return net.JoinHostPort(r.IP, "53") }
+			addrOf = func(n string, port int) string {
+				if r, ok := s.Resolver(n); ok {
+					return net.JoinHostPort(r.IP, fmt.Sprint(port))
+				}
+				h, _ := s.Host(n)
+				return net.JoinHostPort(h.IP, fmt.Sprint(port))
+			}
 		} else {
-			addrOf, stop, err = startEphemeral(s)
+			running, err := world.Start(s, world.Ephemeral)
 			if err != nil {
 				return err
 			}
+			addrOf, stop = running.Addr, running.Stop
 		}
 		results, ok := selftest.Run(s, addrOf)
 		stop()
@@ -74,42 +83,35 @@ func cmdSelftest(args []string) error {
 	return nil
 }
 
+// waitTCP waits until every resolver and listening web host accepts
+// connections, so probes don't race the containers starting up.
 func waitTCP(s *scenario.Scenario, limit time.Duration) error {
-	deadline := time.Now().Add(limit)
+	type target struct{ name, addr string }
+	var targets []target
 	for _, r := range s.World.Resolvers {
+		targets = append(targets, target{r.Name, net.JoinHostPort(r.IP, "53")})
+	}
+	for _, h := range s.World.Hosts {
+		if h.Listens() {
+			port := "80"
+			targets = append(targets, target{h.Name, net.JoinHostPort(h.IP, port)})
+		}
+	}
+	deadline := time.Now().Add(limit)
+	for _, t := range targets {
 		for {
-			c, err := net.DialTimeout("tcp", net.JoinHostPort(r.IP, "53"), time.Second)
+			c, err := net.DialTimeout("tcp", t.addr, time.Second)
 			if err == nil {
 				c.Close()
 				break
 			}
 			if time.Now().After(deadline) {
-				return fmt.Errorf("resolver %s at %s never came up", r.Name, r.IP)
+				return fmt.Errorf("%s at %s never came up", t.name, t.addr)
 			}
 			time.Sleep(200 * time.Millisecond)
 		}
 	}
 	return nil
-}
-
-// startEphemeral runs every resolver on a random loopback port.
-func startEphemeral(s *scenario.Scenario) (func(string) string, func(), error) {
-	world := zone.New(s)
-	servers := map[string]*dnsd.Server{}
-	stop := func() {
-		for _, srv := range servers {
-			srv.Stop()
-		}
-	}
-	for _, r := range s.World.Resolvers {
-		srv := dnsd.New(s, r, world)
-		if err := srv.Start("127.0.0.1:0"); err != nil {
-			stop()
-			return nil, nil, err
-		}
-		servers[r.Name] = srv
-	}
-	return func(n string) string { return servers[n].Addr() }, stop, nil
 }
 
 func cmdList(args []string) error {
@@ -122,13 +124,17 @@ func cmdList(args []string) error {
 		return err
 	}
 	for _, s := range scens {
+		if len(s.World.Hosts) > 0 {
+			fmt.Printf("%-28s %-6s %2d origins of %2d candidates  %s\n", s.ID, s.Track, len(s.OriginHosts()), len(s.CandidateHosts()), s.Title)
+			continue
+		}
 		real := 0
 		for _, n := range zone.New(s).Real() {
 			if strings.HasSuffix(n, "."+s.Input.Domain) {
 				real++
 			}
 		}
-		fmt.Printf("%-24s %-6s %2d names  %d resolvers  %s\n", s.ID, s.Track, real, len(s.World.Resolvers), s.Title)
+		fmt.Printf("%-28s %-6s %2d names, %d resolvers           %s\n", s.ID, s.Track, real, len(s.World.Resolvers), s.Title)
 	}
 	return nil
 }
@@ -168,7 +174,9 @@ func cmdTruth(args []string) error {
 
 func cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
-	port := fs.Int("port", 53, "port for every resolver; each gets its own loopback address 127.77.0.x")
+	port := fs.Int("port", 53, "DNS port for every resolver; each server gets its own loopback address 127.77.0.x")
+	httpPort := fs.Int("http-port", 80, "HTTP port for web hosts")
+	httpsPort := fs.Int("https-port", 443, "HTTPS port for web hosts")
 	opt := loadFlags(fs)
 	fs.Parse(args)
 	if fs.NArg() != 1 {
@@ -178,25 +186,63 @@ func cmdServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	world := zone.New(s)
-	var servers []*dnsd.Server
+	ports := map[int]int{53: *port, 80: *httpPort, 443: *httpsPort}
+	running, err := world.Start(s, func(ip string, p int) string {
+		return net.JoinHostPort(runner.LocalIP(ip), fmt.Sprint(ports[p]))
+	})
+	if err != nil {
+		return err
+	}
 	for _, r := range s.World.Resolvers {
-		srv := dnsd.New(s, r, world)
-		addr := net.JoinHostPort(runner.LocalIP(r.IP), fmt.Sprint(*port))
-		if err := srv.Start(addr); err != nil {
-			return fmt.Errorf("%s: %w", r.Name, err)
+		fmt.Printf("%-12s dns   %s\n", r.Name, running.Addr(r.Name, 53))
+	}
+	for _, h := range s.World.Hosts {
+		if h.Listens() {
+			fmt.Printf("%-12s %-5s %s  %s\n", h.Name, h.Role, running.Addr(h.Name, 80), running.Addr(h.Name, 443))
 		}
-		servers = append(servers, srv)
-		fmt.Printf("%-12s %s\n", r.Name, addr)
 	}
 	fmt.Println("serving; Ctrl+C to stop")
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	<-sig
-	for _, srv := range servers {
-		srv.Stop()
-		st := srv.Stats()
+	running.Stop()
+	for _, r := range s.World.Resolvers {
+		st := running.DNS[r.Name].Stats()
 		fmt.Printf("%-12s %d queries, %d unique names, %d off-target\n", st.Resolver, st.Queries, st.Unique, st.OffTarget)
+	}
+	for _, srv := range running.Web {
+		st := srv.Stats()
+		fmt.Printf("%-12s %d requests, %d over https\n", st.Host, st.Requests, st.HTTPS)
+	}
+	return nil
+}
+
+// cmdServeWeb runs one web host inside the range network.
+func cmdServeWeb(args []string) error {
+	fs := flag.NewFlagSet("serve-web", flag.ExitOnError)
+	path := fs.String("scenario", "", "")
+	name := fs.String("host", "", "")
+	stats := fs.String("stats", "", "")
+	opt := loadFlags(fs)
+	fs.Parse(args)
+	s, err := scenario.LoadWith(*path, *opt)
+	if err != nil {
+		return err
+	}
+	h, ok := s.Host(*name)
+	if !ok {
+		return fmt.Errorf("no host %q in %s", *name, *path)
+	}
+	srv := webd.New(s, h)
+	if err := srv.Start("0.0.0.0:80", "0.0.0.0:443"); err != nil {
+		return err
+	}
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	<-sig
+	srv.Stop()
+	if *stats != "" {
+		return srv.WriteStats(*stats)
 	}
 	return nil
 }

@@ -31,10 +31,13 @@ tools by how many names they report on a live target rewards the noisiest
 one.
 
 Touchstone builds small fake worlds where every answer is known in
-advance: zones with wildcards, CNAME chains and IPv6-only hosts, served
-by resolvers that lie, drop packets, rate-limit or only speak TCP. It
-runs a tool inside each world on a sealed Docker network, grades every
-name it reports, and tells you exactly what it got wrong and why.
+advance. For subdomain tools: zones with wildcards, CNAME chains and
+IPv6-only hosts, served by resolvers that lie, drop packets, rate-limit
+or only speak TCP. For origin finders: a site behind a CDN front, its
+real origin hidden among look-alike shops, redirectors, wildcard-cert
+boxes and tarpits. Touchstone runs a tool inside each world on a sealed
+Docker network, grades every answer, and tells you exactly what it got
+wrong and why.
 
 <p align="center">
   <img src="docs/assets/scorecard.png" alt="HTML scorecard comparing dns-helix 1.0.2 with a fixed build" width="820">
@@ -118,8 +121,10 @@ On macOS, build a linux copy for the range containers and pass it with
 
 ## Scenarios
 
-Fourteen DNS worlds ship today. `touchstone list` prints them, and
-`touchstone truth FILE` prints a world's answer key.
+Twenty-four worlds ship today in two tracks. `touchstone list` prints
+them, and `touchstone truth FILE` prints a DNS world's answer key.
+
+### DNS: subdomain brute force and permutation
 
 | Scenario | What it throws at the tool |
 |---|---|
@@ -138,6 +143,24 @@ Fourteen DNS worlds ship today. `touchstone list` prints them, and
 | `dns/nodata-and-loops` | Names that answer NOERROR with no records, and CNAMEs that point at each other |
 | `dns/hard-mode` | Nested wildcards plus a hijacking and a flaky resolver, all at once |
 
+### Origin: finding the server behind the CDN
+
+The tool gets the public URL and a list of candidate IPs, and has to say
+which ones really host the site.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `origin/basic` | One origin among a blog, a default page and a closed port |
+| `origin/vhost-only` | The origin only serves the site for the right Host header |
+| `origin/root-redirect` | Front and origin both redirect `/` to `/en/` |
+| `origin/lookalikes` | Four other shops on the same e-commerce template |
+| `origin/shared-cert` | Unrelated boxes carrying the target's wildcard certificate |
+| `origin/dynamic` | Every response has a fresh token and timestamp |
+| `origin/redirect-decoys` | Servers that 301 back to the public site, which then matches perfectly |
+| `origin/tarpits` | Hosts that hang for 20 seconds, refuse, or don't exist |
+| `origin/two-origins` | Two load-balanced origins; stopping at the first finds half |
+| `origin/hard-mode` | A dynamic, name-only, HTTPS-only origin at `/en/` among every kind of decoy |
+
 Labels like `{r0}` in a scenario become random-looking words derived
 from its seed, in the zone and the wordlist alike. A tool can't pass by
 knowing the files, and `-reseed` changes them on every run. Writing your
@@ -153,6 +176,9 @@ own world takes one YAML file: see [docs/scenarios.md](docs/scenarios.md).
 | `dnsx` | [dnsx](https://github.com/projectdiscovery/dnsx) v1.3.1 | brute force with `-auto-wildcard` |
 | `alterx+dnsx` | [alterx](https://github.com/projectdiscovery/alterx) v0.1.0 + dnsx | permutations of the seeds |
 | `dns-helix` | [dns-helix](https://github.com/CypherNova1337/dns-helix) v1.0.2 | permutations of the seeds |
+| `voidorigin` | [VoidOrigin](https://github.com/CypherNova1337/VoidOrigin) 2.1.0 | origin verification of a candidate list |
+| `hakoriginfinder` | [hakoriginfinder](https://github.com/hakluke/hakoriginfinder) | Levenshtein match of candidates against the site |
+| `exact-hash` | curl + sha256 | the naive baseline: identical body or nothing |
 
 Each adapter is a short YAML file that says how to start the tool and
 where its answers end up, using the settings the tool's own docs
@@ -166,7 +192,7 @@ covered in [docs/adapters.md](docs/adapters.md).
 |---|---|
 | Precision | How many reported names are real |
 | Recall | How many real names were reported |
-| Wrong, by cause | wildcard, hijacked, no-address, nonexistent, out-of-scope |
+| Wrong, by cause | DNS: wildcard, hijacked, no-address, nonexistent, out-of-scope. Origin: the decoy's kind (lookalike, redirect, shared-cert, tarpit, …) |
 | Silent failures | Exited cleanly with nothing to show while there was something to find, or never sent a query |
 | Queries per find | Total queries the resolvers saw ÷ real names found |
 | Off-target queries | Queries for names outside the target domain |
@@ -182,11 +208,14 @@ hosts counts for more. The exact rules, including what makes a name
 flowchart LR
     S[scenario.yaml] --> W[world + answer key]
     W --> R[resolver containers<br/>honest, hijacking, flaky, …]
+    W --> H[web host containers<br/>front, origin, decoys]
     subgraph sealed [internal Docker network]
         R
+        H
         T[tool container]
     end
     T <-- DNS --> R
+    T <-- HTTP/S --> H
     T --> O[raw output] --> G[grade against the world]
     W --> G
     R -->|query stats| G
@@ -195,7 +224,7 @@ flowchart LR
 
 1. Load the scenario, fill in seeded labels, and give the run its own subnet.
 2. Create an internal network and refuse to continue if it isn't sealed.
-3. Start one resolver container per scenario resolver.
+3. Start one container per resolver and per web host.
 4. Run the scenario's self-test probes; skip the run if the world is broken.
 5. Run the tool with its inputs mounted read-only, under CPU, memory and time limits.
 6. Stop the resolvers, collect their statistics, tear everything down.
@@ -241,7 +270,7 @@ sealed and needs permission to bind port 53.
 
 - [x] **0.1** DNS track, sealed runner, scorecards
 - [x] **0.2** Parallel runs, repeats and reseeding, stability, diff, gates, HTML and JSON scorecards, GitHub Action
-- [ ] **0.3** Origin discovery track: origins behind redirects, look-alike pages, wildcard certificates
+- [x] **0.3** Origin discovery track: web hosts, look-alike shops, redirectors, wildcard certificates, tarpits
 - [ ] **0.4** OAST track: an interactsh-compatible collector and callback-correlation worlds
 - [ ] **0.5** Web misconfiguration track (CORS, CRLF, hop-by-hop) and secrets in minified JS bundles
 - [ ] **0.6** Known-answer tests for pattern files (gf, nuclei matchers)

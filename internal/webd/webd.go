@@ -1,0 +1,241 @@
+package webd
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/CypherNova1337/touchstone/internal/scenario"
+	"github.com/CypherNova1337/touchstone/internal/selftest"
+)
+
+// Stats is written to the log file when the server stops.
+type Stats struct {
+	Host       string `json:"host"`
+	Requests   int    `json:"requests"`
+	HTTPS      int    `json:"https"`
+	WithDomain int    `json:"with_target_host_header"`
+}
+
+type Server struct {
+	cfg    scenario.WebHost
+	site   string
+	domain string
+	dyn    bool
+	delay  time.Duration
+
+	mu    sync.Mutex
+	stats Stats
+
+	servers []*http.Server
+	addrs   [2]string
+}
+
+func New(s *scenario.Scenario, h scenario.WebHost) *Server {
+	d, _ := time.ParseDuration(h.Delay)
+	return &Server{
+		cfg:    h,
+		site:   s.World.Site.Name,
+		domain: s.Input.Domain,
+		dyn:    s.World.Site.Dynamic,
+		delay:  d,
+		stats:  Stats{Host: h.Name},
+	}
+}
+
+// Start serves plain HTTP on httpAddr and HTTPS on httpsAddr. An empty
+// address, or a role that doesn't listen, skips that listener.
+func (s *Server) Start(httpAddr, httpsAddr string) error {
+	if !s.cfg.Listens() {
+		return nil
+	}
+	if httpAddr != "" {
+		ln, err := net.Listen("tcp", httpAddr)
+		if err != nil {
+			return err
+		}
+		s.addrs[0] = ln.Addr().String()
+		srv := &http.Server{Handler: http.HandlerFunc(s.handle), ReadHeaderTimeout: 10 * time.Second}
+		s.servers = append(s.servers, srv)
+		go srv.Serve(ln)
+	}
+	if httpsAddr != "" && !s.cfg.NoHTTPS {
+		cert, err := s.certificate()
+		if err != nil {
+			return err
+		}
+		ln, err := net.Listen("tcp", httpsAddr)
+		if err != nil {
+			return err
+		}
+		s.addrs[1] = ln.Addr().String()
+		srv := &http.Server{
+			Handler:           http.HandlerFunc(s.handle),
+			ReadHeaderTimeout: 10 * time.Second,
+			TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}},
+		}
+		s.servers = append(s.servers, srv)
+		go srv.ServeTLS(ln, "", "")
+	}
+	return nil
+}
+
+// Addrs returns the HTTP and HTTPS listen addresses ("" if not listening).
+func (s *Server) Addrs() (string, string) { return s.addrs[0], s.addrs[1] }
+
+func (s *Server) Stop() {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	for _, srv := range s.servers {
+		srv.Shutdown(ctx)
+	}
+}
+
+func (s *Server) Stats() Stats {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stats
+}
+
+func (s *Server) WriteStats(path string) error {
+	b, err := json.MarshalIndent(s.Stats(), "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func (s *Server) certificate() (tls.Certificate, error) {
+	names := s.cfg.Cert
+	if len(names) == 0 {
+		switch s.cfg.Role {
+		case "front", "origin":
+			names = []string{s.domain}
+		default:
+			names = []string{s.cfg.Name + ".hosting.example"}
+		}
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: names[0]},
+		DNSNames:     names,
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(90 * 24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+}
+
+func (s *Server) count(r *http.Request) {
+	if r.Header.Get(selftest.ProbeHeader) != "" {
+		return
+	}
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	s.mu.Lock()
+	s.stats.Requests++
+	if r.TLS != nil {
+		s.stats.HTTPS++
+	}
+	if strings.EqualFold(host, s.domain) {
+		s.stats.WithDomain++
+	}
+	s.mu.Unlock()
+}
+
+func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
+	s.count(r)
+	if s.delay > 0 {
+		select {
+		case <-time.After(s.delay):
+		case <-r.Context().Done():
+			return
+		}
+	}
+	w.Header().Set("Server", "nginx")
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+
+	switch s.cfg.Role {
+	case "redirect":
+		http.Redirect(w, r, s.cfg.RedirectTo, http.StatusMovedPermanently)
+		return
+	case "default":
+		writeHTML(w, http.StatusOK, defaultPage)
+		return
+	case "unrelated":
+		writeHTML(w, http.StatusOK, BlogPage(s.cfg.Site))
+		return
+	}
+
+	site := s.site
+	if s.cfg.Role == "lookalike" {
+		site = s.cfg.Site
+	}
+	if s.cfg.VhostOnly && !strings.EqualFold(host, s.domain) {
+		writeHTML(w, http.StatusOK, defaultPage)
+		return
+	}
+	if s.cfg.HTTPSOnly && r.TLS == nil {
+		http.Redirect(w, r, "https://"+r.Host+r.URL.RequestURI(), http.StatusMovedPermanently)
+		return
+	}
+	home := "/"
+	if s.cfg.RootRedirect != "" {
+		home = s.cfg.RootRedirect
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, home, http.StatusFound)
+			return
+		}
+	}
+	if r.URL.Path != home {
+		writeHTML(w, http.StatusNotFound, notFoundPage(site))
+		return
+	}
+	extra := ""
+	if s.dyn {
+		tok := make([]byte, 16)
+		rand.Read(tok)
+		extra = fmt.Sprintf("  <meta name=\"csrf-token\" content=\"%s\">\n  <meta name=\"rendered\" content=\"%s\">\n",
+			hex.EncodeToString(tok), time.Now().UTC().Format(time.RFC3339Nano))
+	}
+	writeHTML(w, http.StatusOK, ShopPage(site, home, extra))
+}
+
+func writeHTML(w http.ResponseWriter, code int, body string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	w.Write([]byte(body))
+}

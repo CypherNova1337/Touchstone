@@ -1,0 +1,25 @@
+id: origin/two-origins
+track: origin
+title: Two origins behind the same front.
+description: >
+  Load-balanced origins are common. Stopping at the first match
+  finds half of them.
+seed: 2109
+world:
+  site: {name: Meridian Books}
+  zones:
+    - name: target.test
+      records:
+        - {name: www, type: A, value: "@edge"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: edge,    ip: 10.77.0.10, role: front}
+    - {name: nginx,   ip: 10.77.0.51, role: default}
+    - {name: origin1, ip: 10.77.0.52, role: origin}
+    - {name: blog,    ip: 10.77.0.53, role: unrelated, site: Riverside}
+    - {name: origin2, ip: 10.77.0.54, role: origin}
+input:
+  domain: www.target.test
+selftest:
+  - {url: "https://www.target.test/", via: origin2, status: 200, contains: Meridian Books}

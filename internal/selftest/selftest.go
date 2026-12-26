@@ -1,8 +1,13 @@
 package selftest
 
 import (
+	"context"
+	"crypto/tls"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -38,9 +43,9 @@ type Result struct {
 	OK    bool
 }
 
-// Run sends every probe in the scenario. addrOf maps a resolver name to the
-// host:port it is listening on.
-func Run(s *scenario.Scenario, addrOf func(name string) string) ([]Result, bool) {
+// Run sends every probe in the scenario. addrOf maps a resolver or host
+// name and a port (53, 80 or 443) to the address it is listening on.
+func Run(s *scenario.Scenario, addrOf func(name string, port int) string) ([]Result, bool) {
 	all := true
 	var out []Result
 	for _, p := range s.Selftest {
@@ -50,7 +55,11 @@ func Run(s *scenario.Scenario, addrOf func(name string) string) ([]Result, bool)
 		}
 		var res Result
 		for i := 0; i < tries; i++ {
-			res = probe(p, addrOf(p.Via))
+			if p.URL != "" {
+				res = probeHTTP(p, addrOf)
+			} else {
+				res = probe(p, addrOf(p.Via, 53))
+			}
 			if res.OK {
 				break
 			}
@@ -120,10 +129,66 @@ func probe(p scenario.Probe, addr string) Result {
 	return Result{Probe: p, Got: got, OK: ok}
 }
 
+// probeHTTP fetches the probe's URL from the via host, sending the URL's
+// host name as the Host header, without following redirects.
+func probeHTTP(p scenario.Probe, addrOf func(string, int) string) Result {
+	u, err := url.Parse(p.URL)
+	if err != nil {
+		return Result{Probe: p, Got: "bad url"}
+	}
+	port := 80
+	if u.Scheme == "https" {
+		port = 443
+	}
+	addr := addrOf(p.Via, port)
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, network, addr)
+			},
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: u.Hostname()},
+		},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	req, _ := http.NewRequest("GET", p.URL, nil)
+	req.Header.Set(ProbeHeader, "1")
+	resp, err := client.Do(req)
+	if err != nil {
+		return Result{Probe: p, Got: "ERROR " + err.Error()}
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	got := fmt.Sprintf("%d", resp.StatusCode)
+	if loc := resp.Header.Get("Location"); loc != "" {
+		got += " -> " + loc
+	}
+	ok := p.Status == 0 || resp.StatusCode == p.Status
+	if p.Contains != "" && !strings.Contains(string(body), p.Contains) {
+		ok = false
+		got += fmt.Sprintf(" (no %q)", p.Contains)
+	}
+	if p.Missing != "" && strings.Contains(string(body), p.Missing) {
+		ok = false
+		got += fmt.Sprintf(" (has %q)", p.Missing)
+	}
+	return Result{Probe: p, Got: got, OK: ok}
+}
+
+// ProbeHeader marks self-test HTTP requests so web hosts don't count them.
+const ProbeHeader = "X-Touchstone-Probe"
+
 func (r Result) String() string {
 	mark := "ok  "
 	if !r.OK {
 		mark = "FAIL"
+	}
+	if r.Probe.URL != "" {
+		want := fmt.Sprintf("status %d", r.Probe.Status)
+		if r.Probe.Contains != "" {
+			want += fmt.Sprintf(" with %q", r.Probe.Contains)
+		}
+		return fmt.Sprintf("%s %-40s via %-10s want %s, got %s", mark, r.Probe.URL, r.Probe.Via, want, r.Got)
 	}
 	return fmt.Sprintf("%s %-40s via %-10s want %-14s got %s", mark, r.Probe.Query, r.Probe.Via, r.Probe.Expect, r.Got)
 }

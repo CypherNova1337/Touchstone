@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/CypherNova1337/touchstone/internal/dnsd"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
+	"github.com/CypherNova1337/touchstone/internal/world"
 	"github.com/CypherNova1337/touchstone/internal/zone"
 )
 
@@ -38,19 +38,12 @@ func TestScenariosSelfTest(t *testing.T) {
 		if len(s.Selftest) == 0 {
 			t.Errorf("%s: no self-test probes", s.ID)
 		}
-		w := zone.New(s)
-		servers := map[string]*dnsd.Server{}
-		for _, r := range s.World.Resolvers {
-			srv := dnsd.New(s, r, w)
-			if err := srv.Start("127.0.0.1:0"); err != nil {
-				t.Fatal(err)
-			}
-			servers[r.Name] = srv
+		running, err := world.Start(s, world.Ephemeral)
+		if err != nil {
+			t.Fatal(err)
 		}
-		results, ok := selftest.Run(s, func(n string) string { return servers[n].Addr() })
-		for _, srv := range servers {
-			srv.Stop()
-		}
+		results, ok := selftest.Run(s, running.Addr)
+		running.Stop()
 		if !ok {
 			for _, r := range results {
 				if !r.OK {
@@ -58,8 +51,14 @@ func TestScenariosSelfTest(t *testing.T) {
 				}
 			}
 		}
+		if len(s.World.Hosts) > 0 {
+			if len(s.OriginHosts()) == 0 && len(s.Truth.Origins) == 0 {
+				t.Errorf("%s: no origin to find", s.ID)
+			}
+			continue
+		}
 		real := 0
-		for _, n := range w.Real() {
+		for _, n := range zone.New(s).Real() {
 			if strings.HasSuffix(n, "."+s.Input.Domain) {
 				real++
 			}

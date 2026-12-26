@@ -1,0 +1,16 @@
+name: voidorigin
+version: 2.1.0 (43142f0)
+homepage: https://github.com/CypherNova1337/VoidOrigin
+tracks: [origin]
+image: python:3.12-slim
+notes: >
+  Verification only: the candidate list is passed with --candidates and
+  the internet-facing discovery steps (CT, brute force, WHOIS) are off.
+run: >
+  PYTHONPATH={tools}/pylib python3 {tools}/voidorigin.py {domain}
+  --candidates {candidates} --resolver {resolver}
+  --no-ct --no-brute --no-whois --no-color -q -o {out}/voidorigin.json;
+  python3 -c 'import json,sys; [print(c["ip"]) for c in json.load(open(sys.argv[1]))["confirmed_origins"]]'
+  {out}/voidorigin.json > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m
