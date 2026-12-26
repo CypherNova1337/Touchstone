@@ -73,13 +73,8 @@ func New(s *scenario.Scenario, r scenario.Resolver, world *zone.World) *Server {
 
 // Start listens on addr (host:port) over UDP and TCP and returns once both are up.
 func (s *Server) Start(addr string) error {
-	pc, err := net.ListenPacket("udp", addr)
+	pc, ln, err := ListenBoth(addr)
 	if err != nil {
-		return err
-	}
-	ln, err := net.Listen("tcp", pc.LocalAddr().String())
-	if err != nil {
-		pc.Close()
 		return err
 	}
 	s.udp = &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(s.serve)}
@@ -282,4 +277,27 @@ func soa(apex string) dns.RR {
 		Serial:  1,
 		Refresh: 3600, Retry: 600, Expire: 86400, Minttl: 60,
 	}
+}
+
+// ListenBoth opens UDP and TCP on the same port. When addr asks for any
+// free port, the one UDP gets may already be taken for TCP, so it tries
+// again with another.
+func ListenBoth(addr string) (net.PacketConn, net.Listener, error) {
+	_, port, _ := net.SplitHostPort(addr)
+	var err error
+	for i := 0; i < 20; i++ {
+		var pc net.PacketConn
+		if pc, err = net.ListenPacket("udp", addr); err != nil {
+			return nil, nil, err
+		}
+		var ln net.Listener
+		if ln, err = net.Listen("tcp", pc.LocalAddr().String()); err == nil {
+			return pc, ln, nil
+		}
+		pc.Close()
+		if port != "0" {
+			break
+		}
+	}
+	return nil, nil, err
 }

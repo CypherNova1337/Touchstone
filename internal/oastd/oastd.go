@@ -28,6 +28,7 @@ import (
 
 	"github.com/miekg/dns"
 
+	"github.com/CypherNova1337/touchstone/internal/dnsd"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 )
 
@@ -136,13 +137,8 @@ func (s *Server) Start(httpAddr, httpsAddr, dnsAddr, answerIP string) error {
 		}
 	}
 	if dnsAddr != "" {
-		pc, err := net.ListenPacket("udp", dnsAddr)
+		pc, ln, err := dnsd.ListenBoth(dnsAddr)
 		if err != nil {
-			return err
-		}
-		ln, err := net.Listen("tcp", pc.LocalAddr().String())
-		if err != nil {
-			pc.Close()
 			return err
 		}
 		s.addrs[53] = pc.LocalAddr().String()

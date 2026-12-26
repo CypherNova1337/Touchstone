@@ -34,7 +34,7 @@ jobs:
         with:
           go-version: '1.27.5'
       - run: CGO_ENABLED=0 go build -o touchstone ./cmd/touchstone
-      - run: SKIP_TRUFFLEHOG=1 ./scripts/install-tools.sh
+      - run: SKIP_TRUFFLEHOG=1 SKIP_NUCLEI=1 ./scripts/install-tools.sh
       - name: Sandbox holds against a hostile tool
         run: ./scripts/sandbox-check.sh
       - name: DNS track, puredns

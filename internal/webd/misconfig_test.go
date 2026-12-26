@@ -25,8 +25,9 @@ func TestAllowOrigin(t *testing.T) {
 		{"null", "https://evil.example", false, false},
 		{"prefix", "https://api.shop.test.evil.example", true, true},
 		{"prefix", "https://evil.example", false, false},
-		{"suffix", "https://evilapi.shop.test", true, true},
+		{"suffix", "https://evilshop.test", true, true},
 		{"suffix", "https://evil.example", false, false},
+		{"suffix", "https://shop.test.evil.example", false, false},
 		{"unescaped-dot", "https://apixshop.test", true, true},
 		{"unescaped-dot", "https://api.shop.test.evil.example", false, false},
 		{"subdomain", "https://x.api.shop.test", true, true},
@@ -37,7 +38,7 @@ func TestAllowOrigin(t *testing.T) {
 		{"strict", "null", false, false},
 	}
 	for _, c := range cases {
-		acao, creds := allowOrigin(c.policy, c.origin, host)
+		acao, creds := allowOrigin(c.policy, c.origin, host, "shop.test")
 		if (acao != "") != c.allowed || creds != c.creds {
 			t.Errorf("%s with %q: got %q creds=%v", c.policy, c.origin, acao, creds)
 		}
@@ -45,7 +46,7 @@ func TestAllowOrigin(t *testing.T) {
 			t.Errorf("%s with %q: echoed %q", c.policy, c.origin, acao)
 		}
 	}
-	if acao, creds := allowOrigin("wildcard", "https://evil.example", host); acao != "*" || creds {
+	if acao, creds := allowOrigin("wildcard", "https://evil.example", host, "shop.test"); acao != "*" || creds {
 		t.Errorf("wildcard: %q %v", acao, creds)
 	}
 }

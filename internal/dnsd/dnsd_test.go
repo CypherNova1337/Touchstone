@@ -1,6 +1,7 @@
 package dnsd
 
 import (
+	"net"
 	"testing"
 	"time"
 
@@ -82,5 +83,31 @@ func TestMisbehaviours(t *testing.T) {
 	}
 	if refused != 3 {
 		t.Fatalf("qps 2: refused %d of 5", refused)
+	}
+}
+
+func TestListenBothFindsAPort(t *testing.T) {
+	// Hold TCP ports so some of the UDP picks collide.
+	var held []net.Listener
+	for i := 0; i < 200; i++ {
+		if ln, err := net.Listen("tcp", "127.0.0.1:0"); err == nil {
+			held = append(held, ln)
+		}
+	}
+	defer func() {
+		for _, ln := range held {
+			ln.Close()
+		}
+	}()
+	for i := 0; i < 50; i++ {
+		pc, ln, err := ListenBoth("127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pc.LocalAddr().String() != ln.Addr().String() {
+			t.Fatal("ports differ")
+		}
+		pc.Close()
+		ln.Close()
 	}
 }
