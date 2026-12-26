@@ -85,6 +85,9 @@ func Normalize(s string) string {
 
 // Score grades names reported by a tool against the scenario's world.
 func Score(s *scenario.Scenario, w *zone.World, reported []string) Result {
+	if s.World.Corpus != nil {
+		return scoreCorpus(s, reported)
+	}
 	if len(s.World.Files) > 0 {
 		return scoreSecrets(s, reported)
 	}

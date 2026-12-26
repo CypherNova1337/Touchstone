@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.0
+
+Patterns track:
+
+- Worlds made of a category and a corpus of one-line cases, a file each,
+  generated from the seed. Six parameter categories test that a pattern
+  finds the name as a parameter, not inside a longer name, a path or a
+  value. Eleven secret categories test real formats against example keys,
+  placeholders, shortened tokens, hashes and plain English.
+- Seventeen worlds. Scenarios can add their own `match`, `nomatch` and
+  `neutral` lines.
+- Adapters for three gf collections: GF_Patterns, 1ndianl33t's
+  Gf-Patterns and the examples that ship with gf. `scripts/gfgrep.py`
+  runs a pattern file exactly the way gf does, since gf finds its
+  patterns through the password database, which a tool running as nobody
+  doesn't have.
+- `{category}` placeholder; `truth` lists a corpus and can write it out;
+  `selftest` checks a corpus doesn't contradict itself.
+- CI gates on GF_Patterns for the patterns track.
+
 ## 0.5.0
 
 Web misconfiguration tracks:

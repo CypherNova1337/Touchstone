@@ -1,0 +1,9 @@
+id: patterns/idor
+track: patterns
+title: Object references worth swapping.
+description: >
+  id, uid, user_id, order_id and the like, next to paid, valid, android, hotkey and monkey.
+seed: 6106
+world:
+  corpus:
+    category: idor

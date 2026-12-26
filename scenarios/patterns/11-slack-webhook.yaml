@@ -1,0 +1,9 @@
+id: patterns/slack-webhook
+track: patterns
+title: Slack incoming webhook URLs.
+description: >
+  Webhook URLs in five contexts among hashes, UUIDs and ordinary text.
+seed: 6111
+world:
+  corpus:
+    category: slack-webhook

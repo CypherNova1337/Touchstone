@@ -244,3 +244,34 @@ world:
 		}
 	}
 }
+
+func TestCorpusWorlds(t *testing.T) {
+	base := `id: t/patterns
+track: patterns
+world:
+  corpus:
+    category: redirect
+    match: ["/x?next=1"]
+`
+	s, err := loadText(t, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !s.FilesOnly() {
+		t.Fatal("a corpus world needs no range")
+	}
+	for name, swap := range map[string][2]string{
+		"unknown category": {"category: redirect", "category: everything"},
+		"multi-line case":  {`match: ["/x?next=1"]`, `match: ["/x?next=1\nother"]`},
+		"empty case":       {`match: ["/x?next=1"]`, `match: [""]`},
+		"files and corpus": {"  corpus:", "  files: [{name: a.js, secrets: [jwt]}]\n  corpus:"},
+	} {
+		body := strings.Replace(base, swap[0], swap[1], 1)
+		if body == base {
+			t.Fatalf("%s: pattern not found", name)
+		}
+		if _, err := loadText(t, body); err == nil {
+			t.Errorf("%s: scenario was accepted", name)
+		}
+	}
+}

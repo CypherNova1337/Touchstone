@@ -13,6 +13,7 @@ import (
 
 	"github.com/miekg/dns"
 
+	"github.com/CypherNova1337/touchstone/internal/corpus"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 	"github.com/CypherNova1337/touchstone/internal/secrets"
 )
@@ -51,6 +52,9 @@ func Run(s *scenario.Scenario, addrOf func(name string, port int) string) ([]Res
 	var out []Result
 	if len(s.World.Files) > 0 {
 		out, all = checkFiles(s)
+	}
+	if s.World.Corpus != nil {
+		out, all = checkCorpus(s)
 	}
 	for _, p := range s.Selftest {
 		tries := p.Tries
@@ -232,6 +236,38 @@ func checkFiles(s *scenario.Scenario) ([]Result, bool) {
 		}
 		all = all && ok
 		out = append(out, Result{Probe: scenario.Probe{Query: p.Kind + " in " + p.File}, Got: map[bool]string{true: "present", false: "missing"}[ok], OK: ok})
+	}
+	return out, all
+}
+
+// checkCorpus makes sure the answer key doesn't contradict itself: no
+// line can be both a match and a decoy, and every case is one line.
+func checkCorpus(s *scenario.Scenario) ([]Result, bool) {
+	cases := corpus.Build(s.Seed, *s.World.Corpus)
+	match := map[string]bool{}
+	for _, c := range cases {
+		if c.Match {
+			match[c.Line] = true
+		}
+	}
+	all, matches := true, 0
+	var out []Result
+	for _, c := range cases {
+		ok := c.Line != "" && !strings.ContainsAny(c.Line, "\r\n") && (c.Match || c.Neutral || !match[c.Line])
+		if c.Match {
+			matches++
+		}
+		if !ok {
+			all = false
+			out = append(out, Result{Probe: scenario.Probe{Query: c.File}, Got: "contradicts the answer key: " + c.Line})
+		}
+	}
+	if matches == 0 {
+		all = false
+		out = append(out, Result{Probe: scenario.Probe{Query: s.World.Corpus.Category}, Got: "nothing that should match"})
+	}
+	if all {
+		out = append(out, Result{Probe: scenario.Probe{Query: fmt.Sprintf("%d cases", len(cases))}, Got: "consistent", OK: true})
 	}
 	return out, all
 }

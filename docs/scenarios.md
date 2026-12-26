@@ -330,3 +330,36 @@ In a bundle each value sits in a small config object, the way bundlers
 inline environment values. In a source map it is inside the original
 source in `sourcesContent`, escaped. An env file has one `KEY=value`
 line per value.
+
+## Patterns worlds
+
+A patterns world is one category and a corpus. Each case is one line in
+its own file under `in/files`; `{category}` is the category's name, so
+an adapter can pick the matching pattern file.
+
+```yaml
+id: patterns/my-case
+track: patterns
+seed: 6100
+world:
+  corpus:
+    category: redirect
+    match: ["/oauth/callback?state=1&return_to=/home"]   # optional extra cases
+    nomatch: ["/docs/return_to-parameter.html"]
+    neutral: []
+```
+
+The generated cases come from the seed. For parameter categories
+(`redirect`, `ssrf`, `lfi`, `rce`, `ssti`, `idor`) a short list of names
+almost every list agrees on appears as the first parameter, a later one
+and in a relative URL. Decoys are ordinary parameters whose names end the
+same way (`photo` for `to`, `paid` for `id`), the names in paths and in
+values, and prose. For secret categories (`aws-keys`, `github`,
+`gitlab`, `slack-token`, `slack-webhook`, `stripe`, `google-api`,
+`sendgrid`, `npm`, `jwt`, `private-key`) real-format values sit in five
+contexts, next to example keys, placeholders, shortened tokens, hashes
+and prose. Stripe test keys score neutral.
+
+`touchstone truth FILE` lists every case and what it should do, and
+`-files DIR` writes them out. Listed lines must be single lines of up to
+4 KB.

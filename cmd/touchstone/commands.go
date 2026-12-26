@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/CypherNova1337/touchstone/internal/corpus"
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
 	"github.com/CypherNova1337/touchstone/internal/oastd"
 	"github.com/CypherNova1337/touchstone/internal/report"
@@ -126,6 +127,17 @@ func cmdList(args []string) error {
 		return err
 	}
 	for _, s := range scens {
+		if s.World.Corpus != nil {
+			cases := corpus.Build(s.Seed, *s.World.Corpus)
+			n := 0
+			for _, c := range cases {
+				if c.Match {
+					n++
+				}
+			}
+			fmt.Printf("%-28s %-8s %2d to match of %3d lines       %s\n", s.ID, s.Track, n, len(cases), s.Title)
+			continue
+		}
 		if s.FilesOnly() {
 			_, planted := secrets.Generate(s.Seed, s.World.Files)
 			n := 0
@@ -158,7 +170,7 @@ func cmdList(args []string) error {
 
 func cmdTruth(args []string) error {
 	fs := flag.NewFlagSet("truth", flag.ExitOnError)
-	writeTo := fs.String("files", "", "secrets worlds: also write the generated files into this directory")
+	writeTo := fs.String("files", "", "secrets and patterns worlds: also write the generated files into this directory")
 	opt := loadFlags(fs)
 	fs.Parse(args)
 	if fs.NArg() != 1 {
@@ -167,6 +179,9 @@ func cmdTruth(args []string) error {
 	s, err := scenario.LoadWith(fs.Arg(0), *opt)
 	if err != nil {
 		return err
+	}
+	if s.World.Corpus != nil {
+		return corpusTruth(s, *writeTo)
 	}
 	if len(s.World.Files) > 0 {
 		return filesTruth(s, *writeTo)
@@ -219,6 +234,47 @@ func cmdTruth(args []string) error {
 	return nil
 }
 
+func corpusTruth(s *scenario.Scenario, dir string) error {
+	cases := corpus.Build(s.Seed, *s.World.Corpus)
+	fmt.Printf("# %s: %s cases (seed %d)\n", s.ID, s.World.Corpus.Category, s.Seed)
+	files := map[string][]byte{}
+	for _, c := range cases {
+		tag := "MATCH"
+		switch {
+		case c.Neutral:
+			tag = "neutral"
+		case !c.Match:
+			tag = c.Kind
+		}
+		line := c.Line
+		if len(line) > 90 {
+			line = line[:87] + "..."
+		}
+		fmt.Printf("%s  %-16s %s\n", c.File, tag, line)
+		files[c.File] = []byte(c.Line + "\n")
+	}
+	return writeFiles(dir, files)
+}
+
+func writeFiles(dir string, files map[string][]byte) error {
+	if dir == "" {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for name, body := range files {
+		f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
+		if err != nil {
+			return err
+		}
+		f.Write(body)
+		f.Close()
+	}
+	fmt.Printf("\nwrote %d files to %s\n", len(files), dir)
+	return nil
+}
+
 func filesTruth(s *scenario.Scenario, dir string) error {
 	files, planted := secrets.Generate(s.Seed, s.World.Files)
 	fmt.Printf("# %s: planted values (seed %d)\n", s.ID, s.Seed)
@@ -236,22 +292,7 @@ func filesTruth(s *scenario.Scenario, dir string) error {
 		}
 		fmt.Printf("%-20s %-26s %s%s\n", p.File, p.Kind, v, tag)
 	}
-	if dir == "" {
-		return nil
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	for name, body := range files {
-		f, err := os.OpenFile(filepath.Join(dir, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o644)
-		if err != nil {
-			return err
-		}
-		f.Write(body)
-		f.Close()
-	}
-	fmt.Printf("\nwrote %d files to %s\n", len(files), dir)
-	return nil
+	return writeFiles(dir, files)
 }
 
 func cmdServe(args []string) error {

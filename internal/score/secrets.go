@@ -140,6 +140,11 @@ func scoreSecrets(s *scenario.Scenario, reported []string) Result {
 	}
 	sort.Strings(res.Names)
 	res.FN = len(res.Missed)
+	finish(&res)
+	return res
+}
+
+func finish(res *Result) {
 	if res.TP+res.FP > 0 {
 		res.Precision = float64(res.TP) / float64(res.TP+res.FP)
 	}
@@ -149,7 +154,6 @@ func scoreSecrets(s *scenario.Scenario, reported []string) Result {
 	if res.Precision+res.Recall > 0 {
 		res.F1 = 2 * res.Precision * res.Recall / (res.Precision + res.Recall)
 	}
-	return res
 }
 
 // escaped is a value the way it appears inside a JavaScript or JSON string

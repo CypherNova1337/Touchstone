@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/CypherNova1337/touchstone/internal/adapter"
+	"github.com/CypherNova1337/touchstone/internal/corpus"
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
 	"github.com/CypherNova1337/touchstone/internal/oastd"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
@@ -159,7 +160,7 @@ func grade(s *scenario.Scenario, dir string, res *Result) {
 	}
 	var names []string
 	if f, err := openOutput(srcDir, name); err == nil {
-		if len(s.World.Files) > 0 {
+		if len(s.World.Files) > 0 || s.World.Corpus != nil {
 			names = score.ParseValues(f, res.Output.Format, res.Output.Field)
 		} else {
 			names = score.Parse(f, res.Output.Format, res.Output.Field)
@@ -236,6 +237,16 @@ func writeInputs(s *scenario.Scenario, dir string, ipOf func(string) string) err
 			return err
 		}
 	}
+	if s.World.Corpus != nil {
+		if err := os.MkdirAll(filepath.Join(dir, "in", "files"), 0o755); err != nil {
+			return err
+		}
+		for _, c := range corpus.Build(s.Seed, *s.World.Corpus) {
+			if err := os.WriteFile(filepath.Join(dir, "in", "files", c.File), []byte(c.Line+"\n"), 0o644); err != nil {
+				return err
+			}
+		}
+	}
 	if len(s.World.Files) > 0 {
 		gen, _ := secrets.Generate(s.Seed, s.World.Files)
 		if err := os.MkdirAll(filepath.Join(dir, "in", "files"), 0o755); err != nil {
@@ -267,6 +278,7 @@ func vars(s *scenario.Scenario, in, out, tools, firstResolver string) map[string
 		"collector":  collectorURL(s),
 		"track":      s.Track,
 		"files":      in + "/files",
+		"category":   category(s),
 	}
 }
 
@@ -583,4 +595,11 @@ func indent(s string) string {
 		lines[i] = "    " + lines[i]
 	}
 	return strings.Join(lines, "\n")
+}
+
+func category(s *scenario.Scenario) string {
+	if s.World.Corpus == nil {
+		return ""
+	}
+	return s.World.Corpus.Category
 }

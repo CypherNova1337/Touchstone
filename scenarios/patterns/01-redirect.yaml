@@ -1,0 +1,9 @@
+id: patterns/redirect
+track: patterns
+title: Open redirect parameters.
+description: >
+  URLs carrying next, return_to, redirect_uri and friends, first, later and in relative paths. The decoys are parameters like photo and logo that merely end in to or go, and the same words in paths and values.
+seed: 6101
+world:
+  corpus:
+    category: redirect

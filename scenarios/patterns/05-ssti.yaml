@@ -1,0 +1,9 @@
+id: patterns/ssti
+track: patterns
+title: Parameters rendered as a template.
+description: >
+  template, preview, layout, view and content, next to names that end in id, name, style, page or view.
+seed: 6105
+world:
+  corpus:
+    category: ssti
