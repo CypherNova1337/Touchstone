@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.5.0
+
+Web misconfiguration tracks:
+
+- `cors`: JSON APIs with nine CORS policies, relative to their own
+  hostname: reflected origins, `null`, prefix and suffix matches, a regex
+  with an unescaped dot, subdomain trust, strict, and two wildcards.
+  Subdomain trust and `*` with credentials score neutral.
+- `crlf`: targets that copy a parameter, header or the path into a
+  response header, written by hand so line breaks survive, with a
+  `unicode` mode that only falls to the U+560D/U+560A trick, and a
+  `crlf-safe` decoy.
+- `hbh`: a backend behind a proxy that drops headers named in
+  `Connection`, and `jitter` pages whose size changes on every request.
+- Targets can carry a `hostname`, which `targets.txt` uses and scoring
+  understands. Self-test probes can send headers and check response
+  headers.
+- Eight worlds, and adapters for webscan, Corsy and crlfuzz.
+
+Secrets track:
+
+- Worlds made only of files: minified bundles, source maps, config and
+  env files, generated from the seed with thirteen kinds of secret in
+  real formats (including a real RSA key) and eleven kinds of decoy.
+- The tool runs with no network at all, and no range is started.
+- Scoring matches values whole, in part, escaped, with whitespace
+  removed, or redacted to their first and last characters and length.
+- Six worlds, and adapters for secretscan, gitleaks and trufflehog.
+- `touchstone truth` prints a secrets world's planted values, and
+  `-files DIR` writes its files out. It also lists the hosts of web
+  worlds with what each one is scored as.
+
+Also:
+
+- `{track}` and `{files}` placeholders. Braces in an adapter's command
+  that aren't a placeholder, like a Python dict, are left alone.
+- Python tools share one hash-pinned requirements file,
+  `scripts/python-requirements.txt`. Tools that aren't packaged are
+  fetched at an exact commit.
+- CI gates on webscan for the web tracks and secretscan for secrets.
+
 ## 0.4.0
 
 OAST track:

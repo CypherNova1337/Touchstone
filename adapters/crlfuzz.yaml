@@ -1,0 +1,8 @@
+name: crlfuzz
+version: v1.4.1
+homepage: https://github.com/dwisiswant0/crlfuzz
+tracks: [crlf]
+notes: Default payload set and concurrency.
+run: crlfuzz -l {targets} -s -o {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

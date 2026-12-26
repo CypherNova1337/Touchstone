@@ -11,7 +11,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
+var (
+	nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
+	// placeholderRe finds a {name} left over after expansion. Braces with
+	// anything else inside, like a dict literal, belong to the command.
+	placeholderRe = regexp.MustCompile(`\{[a-z_]+\}`)
+)
 
 type Adapter struct {
 	Name     string   `yaml:"name"`
@@ -100,10 +105,8 @@ func (a *Adapter) Expand(vars map[string]string) (string, error) {
 	for k, v := range vars {
 		cmd = strings.ReplaceAll(cmd, "{"+k+"}", v)
 	}
-	if i := strings.Index(cmd, "{"); i >= 0 {
-		if j := strings.Index(cmd[i:], "}"); j > 0 && !strings.ContainsAny(cmd[i+1:i+j], " $") {
-			return "", fmt.Errorf("%s: unknown placeholder %s", a.Name, cmd[i:i+j+1])
-		}
+	if m := placeholderRe.FindString(cmd); m != "" {
+		return "", fmt.Errorf("%s: unknown placeholder %s", a.Name, m)
 	}
 	return strings.TrimSpace(cmd), nil
 }

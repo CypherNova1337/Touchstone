@@ -1,0 +1,25 @@
+id: crlf/unicode
+track: crlf
+title: A filter that strips CR and LF but decodes the Unicode trick.
+description: >
+  The server removes ASCII line breaks, then normalizes U+560D and U+560A (嘍 and 嘊) into CR and LF. Only the %E5%98%8D%E5%98%8A payload gets through. The raw one next to it falls to anything.
+seed: 4203
+world:
+  site: {name: Tidewater}
+  zones:
+    - name: shop.test
+      records:
+        - {name: intl, type: A, value: "@intl"}
+        - {name: old,  type: A, value: "@old"}
+        - {name: safe, type: A, value: "@safe"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: intl, ip: 10.77.0.20, role: crlf, crlf: unicode, path: "/go?next=/home", inject: ["param:next"], hostname: intl.shop.test}
+    - {name: old,  ip: 10.77.0.21, role: crlf,                path: "/go?next=/home", inject: ["param:next"], hostname: old.shop.test}
+    - {name: safe, ip: 10.77.0.22, role: crlf-safe,           path: "/go?next=/home", inject: ["param:next"], hostname: safe.shop.test}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://intl.shop.test/go?next=/x%E5%98%8D%E5%98%8AX-Probe:%20injected", via: intl, status: 302, expect_header: "X-Probe: injected"}
+  - {url: "http://intl.shop.test/go?next=/x%0d%0aX-Probe:%20injected", via: intl, status: 302, no_header: X-Probe}

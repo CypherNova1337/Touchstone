@@ -1,0 +1,15 @@
+name: trufflehog
+version: v3.100.1
+homepage: https://github.com/trufflesecurity/trufflehog
+tracks: [secrets]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: >
+  Filesystem mode without verification, since the sealed network can't
+  reach the services that would confirm a key, and the keys are fake.
+  Raw and RawV2 both count: AWS findings carry the secret only in RawV2.
+run: >
+  trufflehog filesystem {files} --json --no-verification --no-update > {out}/trufflehog.jsonl;
+  python3 -c 'import json,sys; [print(v.replace("\n"," ")) for l in open(sys.argv[1]) for f in [json.loads(l)] for v in (f.get("Raw"), f.get("RawV2")) if v]'
+  {out}/trufflehog.jsonl > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 8m

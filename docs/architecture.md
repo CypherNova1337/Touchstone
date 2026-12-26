@@ -32,13 +32,14 @@ flowchart LR
 | `internal/scenario` | The YAML format, seeded labels (`{r0}`–`{r9}`), validation, and moving a world into another subnet |
 | `internal/zone` | The answer key. Records, RFC 4592 wildcard matching from the closest encloser, CNAME chains, empty non-terminals, and which names are real |
 | `internal/dnsd` | A resolver serving one world over UDP and TCP, with hijacking, packet loss, SERVFAIL, rate limits and forced truncation layered on top |
-| `internal/webd` | Web hosts for origin worlds: generated shops, look-alikes, redirectors, default pages, tarpits, per-host TLS certificates |
+| `internal/webd` | Web hosts: generated shops, look-alikes, redirectors, default pages, tarpits, per-host TLS certificates, SSRF targets, CORS policies, raw CRLF responses and hop-by-hop backends |
 | `internal/oastd` | The callback collector for OAST worlds: the interactsh register/poll protocol with RSA-OAEP and AES-CTR, DNS and HTTP listeners, and its own log of every callback |
+| `internal/secrets` | Secrets worlds: seeded secrets and decoys in real formats, and the bundles, source maps and env files they are planted in |
 | `internal/world` | Starts a whole world in one process, for self-tests, the test suite and `touchstone serve` |
 | `internal/selftest` | Probes that prove a world behaves as written before anything is scored |
 | `internal/adapter` | The per-tool YAML: command template, output format, version |
 | `internal/runner` | Sealed Docker runs and local runs, limits, timeouts, raw output capture |
-| `internal/score` | Output parsing, normalization and grading |
+| `internal/score` | Output parsing, normalization and grading, including matching redacted and escaped secrets |
 | `internal/report` | Aggregation across runs, stability, scorecards and diffs |
 
 ## One run, step by step

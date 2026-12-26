@@ -1,0 +1,12 @@
+name: gitleaks
+version: v8.30.1
+homepage: https://github.com/gitleaks/gitleaks
+tracks: [secrets]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: Directory mode with the default rules.
+run: >
+  gitleaks dir {files} --no-banner --exit-code 0 -f json -r {out}/gitleaks.json;
+  python3 -c 'import json,sys; [print(f["Secret"].replace("\n"," ")) for f in json.load(open(sys.argv[1]))]'
+  {out}/gitleaks.json > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

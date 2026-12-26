@@ -61,6 +61,50 @@ followed the redirect and called its own payload.
 Collector sessions and polls count as contact with the range for the
 silent-failure check, and toward queries per find.
 
+## Web misconfiguration worlds
+
+Also graded by host, matched by address or by the hostname the target
+was handed to the tool under (`targets.txt` lists hostnames when a host
+has one). Each host counts once however many findings name it.
+
+| Track | Expected | Neutral |
+|---|---|---|
+| `cors` | `reflect`, `null`, `prefix`, `suffix`, `unescaped-dot` | `subdomain` (a real weakness, but it needs a takeover or XSS on a subdomain first), `wildcard-creds` (browsers refuse `*` with credentials) |
+| `crlf` | `crlf` hosts | none |
+| `hbh` | `hbh` hosts | none |
+
+Wrong answers are named after the host's role, or `cors-<policy>` for a
+CORS host whose policy is safe: `cors-strict` for a server that only
+echoes its own origin, `cors-wildcard` for a public API with `*` and no
+credentials. Hosts listed in `truth.ignore` are neutral too.
+
+## Secrets worlds
+
+There are no hosts or resolvers, only files, and the tool runs with no
+network at all. Every reported string is compared with every planted
+value. It matches when it is:
+
+- the value, or a longer string that contains it,
+- a piece of it at least 16 characters long, like one line of a key,
+- the value written the way it appears in the file, escaped once inside
+  a JavaScript string or twice inside a source map,
+- the same after removing whitespace and escaped newlines,
+- a redacted form like `AKIA…MNOP (len 20)`: the same first and last
+  characters, and the same length.
+
+One report can match several values, such as an AWS key ID printed
+together with its secret. Each value counts once.
+
+| Grade | When |
+|---|---|
+| **found** | a planted secret |
+| **neutral** | a `stripe-test` key: whether a test-mode key is worth reporting is a policy choice |
+| **wrong: decoy-<kind>** | a planted decoy: AWS's documented example keys, placeholders, publishable keys, hashes, UUIDs, integrity attributes, data URIs |
+| **wrong: not-a-secret** | anything else |
+
+The silent-failure check here only asks whether the tool reported
+nothing while there was something to find.
+
 ## Metrics
 
 | Metric | Definition |

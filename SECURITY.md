@@ -18,6 +18,7 @@ and each of these is enforced, not just configured:
 | Protection | How |
 |---|---|
 | No internet | the network is created `--internal`, and Touchstone reads it back and refuses to run if it isn't |
+| No network at all for file-only worlds | secrets worlds start no range, and the tool runs with `--network none` |
 | No route to the host | Docker is told not to give the host an address on the network (`inhibit_ipv4`), and Touchstone refuses to run if the host has one anyway |
 | Not root | runs as `nobody` (65534) |
 | No privileges | every capability dropped, `no-new-privileges` |
@@ -39,7 +40,12 @@ written to survive a hostile tool: every server has read, write and idle
 timeouts and header limits; the collector caps sessions (64), stored
 interactions (5,000 per session) and request bodies (64 KB) and only
 accepts RSA keys of 2048 to 8192 bits; an SSRF target makes at most
-2,000 callbacks per run, 32 at a time, and only to hostnames.
+2,000 callbacks per run, 32 at a time, and only to hostnames. CRLF
+targets write their responses by hand, since that is the bug they
+play, and copy at most 2 KB of input into them.
+
+The planted secrets are random values in real formats. None of them
+work anywhere, and the private key is generated from the scenario's seed.
 
 ## What a scenario or adapter file can't do
 
@@ -53,6 +59,11 @@ command is validated when the file loads:
   so nothing shell-shaped reaches an adapter's command line;
 - addresses must sit inside the scenario's subnet, be unique, and avoid
   the network, gateway and broadcast addresses;
+- hostnames and header names that end up in HTTP traffic are checked,
+  so a scenario can't inject its own headers into a response;
+- generated file names are plain names (one leading dot allowed, for
+  `.env`), sizes are capped at 8 MB, and only known secret and decoy
+  kinds are accepted;
 - wordlists are read from inside the repository only;
 - adapter names become folder names and are checked; output files must
   be a plain name inside `{out}`; images can't smuggle in flags.
@@ -72,8 +83,9 @@ everything that came from scenario files: HTML through Go's
 - Go dependencies are pinned in `go.sum` and checked with `govulncheck`
   in CI, against a current, supported Go release.
 - Container images are pinned by digest.
-- Tools in `scripts/install-tools.sh` are pinned to a version or commit;
-  Python packages are installed with `--require-hashes`.
+- Tools in `scripts/install-tools.sh` are pinned to a version or commit,
+  and tools fetched from git are checked out at an exact commit; Python
+  packages are installed with `--require-hashes`.
 - GitHub Actions are pinned to commit SHAs, and workflows default to
   read-only permissions.
 

@@ -223,11 +223,26 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch s.cfg.Role {
+	case "cors":
+		s.handleCORS(w, r)
+		return
+	case "crlf", "crlf-safe":
+		s.handleCRLF(w, r)
+		return
+	case "hbh":
+		s.handleHBH(w, r)
+		return
+	}
+	switch s.cfg.Role {
 	case "redirect":
 		http.Redirect(w, r, s.cfg.RedirectTo, http.StatusMovedPermanently)
 		return
 	case "default":
-		writeHTML(w, http.StatusOK, defaultPage)
+		page := defaultPage
+		if s.cfg.Jitter {
+			page += padding()
+		}
+		writeHTML(w, http.StatusOK, page)
 		return
 	case "unrelated":
 		writeHTML(w, http.StatusOK, BlogPage(s.cfg.Site))
@@ -264,6 +279,9 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		rand.Read(tok)
 		extra = fmt.Sprintf("  <meta name=\"csrf-token\" content=\"%s\">\n  <meta name=\"rendered\" content=\"%s\">\n",
 			hex.EncodeToString(tok), time.Now().UTC().Format(time.RFC3339Nano))
+	}
+	if s.cfg.Jitter {
+		extra += padding()
 	}
 	writeHTML(w, http.StatusOK, ShopPage(site, home, extra))
 }

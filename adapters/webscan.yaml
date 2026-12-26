@@ -1,0 +1,12 @@
+name: webscan
+version: 72454a1 (Personal_Scipts)
+homepage: https://github.com/CypherNova1337/Personal_Scipts
+tracks: [cors, crlf, hbh]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: Runs the check that matches the scenario's track (cors, crlf or hopbyhop).
+run: >
+  check={track}; [ "$check" = hbh ] && check=hopbyhop;
+  PYTHONPATH={tools}/pylib python3 {tools}/personal_scipts/exploit/webscan.py "$check"
+  -i {targets} -q -o {out}/findings.jsonl
+output: {file: findings.jsonl, format: jsonl, field: target}
+timeout: 5m

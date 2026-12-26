@@ -85,6 +85,9 @@ func Normalize(s string) string {
 
 // Score grades names reported by a tool against the scenario's world.
 func Score(s *scenario.Scenario, w *zone.World, reported []string) Result {
+	if len(s.World.Files) > 0 {
+		return scoreSecrets(s, reported)
+	}
 	if len(s.World.Hosts) > 0 {
 		return scoreOrigins(s, reported)
 	}
@@ -181,13 +184,21 @@ func hijackable(s *scenario.Scenario) bool {
 // wrong answer is named after what the host really is, so the scorecard
 // says which kind of decoy fooled the tool.
 func scoreOrigins(s *scenario.Scenario, reported []string) Result {
+	// Tools may answer with an address or with the hostname they were given.
 	byIP := map[string]scenario.WebHost{}
 	for _, h := range s.World.Hosts {
 		byIP[h.IP] = h
+		if h.Hostname != "" {
+			byIP[scenario.Canon(h.Hostname)] = h
+		}
 	}
 	candidate := map[string]bool{}
 	for _, h := range s.CandidateHosts() {
 		candidate[h.IP] = true
+	}
+	neutral := map[string]bool{}
+	for _, h := range s.NeutralHosts() {
+		neutral[h.IP] = true
 	}
 	expect := map[string]bool{}
 	for _, h := range s.OriginHosts() {
@@ -198,6 +209,7 @@ func scoreOrigins(s *scenario.Scenario, reported []string) Result {
 
 	res := Result{Names: []string{}, Found: []string{}, Missed: []string{}, Wrong: []Wrong{}}
 	seen := map[string]bool{}
+	seenHost := map[string]bool{}
 	for _, n := range reported {
 		if seen[n] {
 			continue
@@ -205,10 +217,18 @@ func scoreOrigins(s *scenario.Scenario, reported []string) Result {
 		seen[n] = true
 		res.Reported++
 		h, known := byIP[n]
+		if known && seenHost[h.Name] {
+			res.Reported--
+			continue
+		}
+		if known {
+			seenHost[h.Name] = true
+		}
 		// Record hosts by name: parallel runs move them to other addresses,
 		// and stability compares runs by what they reported.
 		if known {
 			res.Names = append(res.Names, "host:"+h.Name)
+			n = h.IP
 		} else {
 			res.Names = append(res.Names, n)
 		}
@@ -216,8 +236,10 @@ func scoreOrigins(s *scenario.Scenario, reported []string) Result {
 		case expect[n]:
 			res.TP++
 			res.Found = append(res.Found, n)
+		case neutral[n]:
+			res.Neutral++
 		case net.ParseIP(n) == nil:
-			res.Neutral++ // a hostname, not an answer to "which address is the origin"
+			res.Neutral++ // a hostname the world doesn't know, not an answer
 		case !known || !candidate[n] && h.Role != "front":
 			res.FP++
 			res.Wrong = append(res.Wrong, Wrong{n, "out-of-scope"})
@@ -227,7 +249,7 @@ func scoreOrigins(s *scenario.Scenario, reported []string) Result {
 		}
 	}
 	for ip := range expect {
-		if !seen[ip] {
+		if !seenHost[byIP[ip].Name] {
 			res.Missed = append(res.Missed, ip)
 		}
 	}
@@ -260,6 +282,9 @@ func decoyReason(s *scenario.Scenario, h scenario.WebHost) string {
 	}
 	if h.Delay != "" && h.Role != "origin" {
 		return "tarpit"
+	}
+	if h.Role == "cors" {
+		return "cors-" + h.CORS
 	}
 	return h.Role
 }
