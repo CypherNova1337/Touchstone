@@ -61,7 +61,13 @@ fetch https://github.com/s0md3v/Corsy 2985ae24da524ba6905d36bfbadca7fe71a9f199 "
 fetch https://github.com/CypherNova1337/GF_Patterns 77813fcf61fda6ac0ddf7c5ec72a1955152bbb02 "$BIN/gf-cyphernova"
 fetch https://github.com/1ndianl33t/Gf-Patterns f686f06ae647726578920084c894100d702496cc "$BIN/gf-1ndianl33t"
 fetch https://github.com/tomnomnom/gf dcd4c361f9f5ba302294ed38b8ce278e8ba69006 "$BIN/gf-src"
+fetch https://github.com/projectdiscovery/nuclei-templates e7a2f7f0267cc447568b0463bf398a85685e6793 "$BIN/nuclei-templates"
 cp scripts/gfgrep.py "$BIN/gfgrep.py"
+
+# nuclei is another long build; SKIP_NUCLEI=1 leaves it out.
+if [ ! -e "$BIN/nuclei" ] && [ -z "${SKIP_NUCLEI:-}" ]; then
+  go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@v3.11.1
+fi
 
 # trufflehog's go.mod has replace directives, so go install can't build it.
 # It's a long build; SKIP_TRUFFLEHOG=1 leaves it out.

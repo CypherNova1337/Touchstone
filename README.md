@@ -261,6 +261,9 @@ and plain English.
 | `gf-cyphernova` | [GF_Patterns](https://github.com/CypherNova1337/GF_Patterns) | gf patterns, run the way gf runs them |
 | `gf-1ndianl33t` | [Gf-Patterns](https://github.com/1ndianl33t/Gf-Patterns) | gf parameter patterns |
 | `gf-examples` | [gf](https://github.com/tomnomnom/gf) examples | the patterns that ship with gf |
+| `nuclei-cors` | [nuclei](https://github.com/projectdiscovery/nuclei) v3.11.1, templates v10.5.4 | the generic `cors-misconfig` template |
+| `nuclei-crlf` | nuclei v3.11.1, templates v10.5.4 | the generic CRLF template, then DAST parameter fuzzing |
+| `nuclei-oast` | nuclei v3.11.1, templates v10.5.4 | out-of-band header, parameter and request templates, then DAST blind SSRF, against the world's collector |
 
 Each adapter is a short YAML file that says how to start the tool and
 where its answers end up, using the settings the tool's own docs
@@ -360,7 +363,8 @@ sealed and needs permission to bind port 53.
 - [x] **0.4** OAST track: an interactsh-compatible collector, SSRF targets, open-redirect and reflection decoys, delayed callbacks
 - [x] **0.5** Web misconfiguration tracks (CORS, CRLF, hop-by-hop) and a secrets track: bundles, source maps, env files
 - [x] **0.6** Known-answer tests for gf pattern collections
-- [ ] **0.7** Nuclei templates against the web worlds
+- [x] **0.7** Nuclei templates against the web and OAST worlds
+- [ ] **0.8** Nuclei templates for exposed panels, files and takeovers, with their own worlds
 - [ ] **1.0** Frozen scenario format, holdout seeds, first public scorecard with maintainer-reviewed adapters
 
 ## FAQ

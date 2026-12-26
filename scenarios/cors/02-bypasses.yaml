@@ -2,7 +2,7 @@ id: cors/bypasses
 track: cors
 title: Origin checks that can be walked around.
 description: >
-  Each API meant to trust only itself but got the comparison wrong: a prefix match, a suffix match, a regex with an unescaped dot, and one that trusts the null origin. The subdomain one is a real weakness but not exploitable on its own, so it scores neither way.
+  Each API meant to trust only itself or the company's own subdomains, and got the comparison wrong: a prefix match, an endsWith("shop.test") that evilshop.test also passes, a regex with an unescaped dot, and one that trusts the null origin. The subdomain one is a real weakness but not exploitable on its own, so it scores neither way.
 seed: 4102
 world:
   site: {name: Pinewood Bank}
@@ -30,3 +30,4 @@ selftest:
   - {url: "http://prefix.shop.test/", via: prefix, headers: {Origin: "https://prefix.shop.test.evil.example"}, expect_header: "Access-Control-Allow-Credentials: true"}
   - {url: "http://dot.shop.test/", via: dot, headers: {Origin: "https://dotxshop.test"}, expect_header: "Access-Control-Allow-Origin: https://dotxshop.test"}
   - {url: "http://null.shop.test/", via: nullorigin, headers: {Origin: "null"}, expect_header: "Access-Control-Allow-Origin: null"}
+  - {url: "http://suffix.shop.test/", via: suffix, headers: {Origin: "https://evilshop.test"}, expect_header: "Access-Control-Allow-Origin: https://evilshop.test"}

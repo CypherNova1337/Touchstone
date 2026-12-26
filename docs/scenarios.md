@@ -268,14 +268,15 @@ selftest:
 
 ### CORS policies
 
-Every policy is relative to the host the request was sent to.
+Policies compare against the host the request was sent to, except
+`suffix`, which compares against the domain under test.
 
 | Policy | Allows, with credentials |
 |---|---|
 | `reflect` | any origin |
 | `null` | `null` and itself |
 | `prefix` | anything starting with its own origin, like `https://api.shop.test.evil.example` |
-| `suffix` | anything ending with its own name, like `https://evilapi.shop.test` |
+| `suffix` | anything ending with the domain under test, like `https://evilshop.test`: an `endsWith` meant to allow subdomains |
 | `unescaped-dot` | a regex where `.` matches any character, like `https://apixshop.test` |
 | `subdomain` | its subdomains (scored neutral) |
 | `strict` | its own HTTPS origin only |

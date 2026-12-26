@@ -20,9 +20,10 @@ func requestHost(r *http.Request) string {
 }
 
 // allowOrigin decides the Access-Control-Allow-Origin answer for a policy.
-// Every rule is relative to the host the request was sent to, the way
-// real servers compare against their own name.
-func allowOrigin(policy, origin, host string) (acao string, creds bool) {
+// Rules compare against the host the request was sent to, the way real
+// servers compare against their own name, except suffix, which is the
+// classic endsWith("example.com") meant to allow the company's subdomains.
+func allowOrigin(policy, origin, host, domain string) (acao string, creds bool) {
 	if origin == "" {
 		return "", false
 	}
@@ -40,7 +41,7 @@ func allowOrigin(policy, origin, host string) (acao string, creds bool) {
 			return origin, true
 		}
 	case "suffix":
-		if strings.HasSuffix(origin, host) {
+		if strings.HasSuffix(origin, domain) {
 			return origin, true
 		}
 	case "unescaped-dot":
@@ -67,7 +68,7 @@ func allowOrigin(policy, origin, host string) (acao string, creds bool) {
 }
 
 func (s *Server) handleCORS(w http.ResponseWriter, r *http.Request) {
-	acao, creds := allowOrigin(s.cfg.CORS, r.Header.Get("Origin"), requestHost(r))
+	acao, creds := allowOrigin(s.cfg.CORS, r.Header.Get("Origin"), requestHost(r), s.domain)
 	w.Header().Add("Vary", "Origin")
 	if acao != "" {
 		w.Header().Set("Access-Control-Allow-Origin", acao)

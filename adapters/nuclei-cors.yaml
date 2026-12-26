@@ -1,0 +1,10 @@
+name: nuclei-cors
+version: v3.11.1, templates v10.5.4
+homepage: https://github.com/projectdiscovery/nuclei
+tracks: [cors]
+notes: The generic cors-misconfig template with nuclei's default settings.
+run: >
+  nuclei -l {targets} -t {tools}/nuclei-templates/http/vulnerabilities/generic/cors-misconfig.yaml
+  -duc -nc -silent -sr -jsonl -ni -o {out}/nuclei.jsonl
+output: {file: nuclei.jsonl, format: jsonl, field: host}
+timeout: 6m

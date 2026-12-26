@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0
+
+- Nuclei adapters for the CORS, CRLF and OAST tracks, with nuclei
+  v3.11.1 and templates pinned at v10.5.4. Templates run with nuclei's
+  own defaults, update checks off and the world's resolver; the OAST
+  adapter points nuclei's interactsh client at the world's collector.
+- Fixed: the `suffix` CORS policy now compares against the domain under
+  test, as the real-world `endsWith("example.com")` bug does. It used to
+  compare against the API's own hostname, where a matching origin like
+  `evilapi.shop.test` can't be registered by anyone outside the domain.
+  `cors/bypasses` gets a self-test probe for it.
+- `SKIP_NUCLEI=1` leaves the nuclei build out of `install-tools.sh`.
+- Fixed: a DNS server bound to a free port could fail with "address
+  already in use" when the UDP port it got was taken for TCP, which made
+  `selftest` fail now and then. It tries another port.
+
 ## 0.6.0
 
 Patterns track:

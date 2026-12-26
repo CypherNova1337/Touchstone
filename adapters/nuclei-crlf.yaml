@@ -1,0 +1,13 @@
+name: nuclei-crlf
+version: v3.11.1, templates v10.5.4
+homepage: https://github.com/projectdiscovery/nuclei
+tracks: [crlf]
+notes: The generic path template, then the DAST template that fuzzes each query parameter.
+run: >
+  nuclei -l {targets} -t {tools}/nuclei-templates/http/vulnerabilities/generic/crlf-injection-generic.yaml
+  -duc -nc -silent -sr -jsonl -ni -o {out}/generic.jsonl;
+  nuclei -l {targets} -dast -t {tools}/nuclei-templates/dast/vulnerabilities/crlf/crlf-injection.yaml
+  -duc -nc -silent -sr -jsonl -ni -o {out}/dast.jsonl;
+  cat {out}/generic.jsonl {out}/dast.jsonl > {out}/nuclei.jsonl 2>/dev/null
+output: {file: nuclei.jsonl, format: jsonl, field: host}
+timeout: 8m

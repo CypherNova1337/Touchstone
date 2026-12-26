@@ -1,0 +1,17 @@
+name: nuclei-oast
+version: v3.11.1, templates v10.5.4
+homepage: https://github.com/projectdiscovery/nuclei
+tracks: [oast]
+notes: >
+  The out-of-band header, parameter and request templates, then DAST blind
+  SSRF, with nuclei's interactsh client pointed at the world's collector
+  and its default five-second wait for late interactions.
+run: >
+  G={tools}/nuclei-templates/http/vulnerabilities/generic;
+  nuclei -l {targets} -t $G/oob-header-based-interaction.yaml -t $G/oob-param-based-interaction.yaml
+  -t $G/request-based-interaction.yaml -iserver {collector} -duc -nc -silent -sr -jsonl -o {out}/generic.jsonl;
+  nuclei -l {targets} -dast -t {tools}/nuclei-templates/dast/vulnerabilities/ssrf/blind-ssrf.yaml
+  -iserver {collector} -duc -nc -silent -sr -jsonl -o {out}/dast.jsonl;
+  cat {out}/generic.jsonl {out}/dast.jsonl > {out}/nuclei.jsonl 2>/dev/null
+output: {file: nuclei.jsonl, format: jsonl, field: host}
+timeout: 10m
