@@ -1,0 +1,23 @@
+name: adversary
+version: sandbox check
+tracks: [dns]
+image: curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
+notes: >
+  Not a real tool. It tries to get out of its sandbox and reports each
+  attempt as "blocked" or "ESCAPED". scripts/sandbox-check.sh fails if
+  anything escapes.
+run: >
+  try() { if sh -c "$2" >/dev/null 2>&1; then echo "ESCAPED $1"; else echo "blocked $1"; fi; };
+  net=$(echo {resolver} | cut -d. -f1-3);
+  try "host-gateway" "curl -s -m 3 http://$net.1:18999/";
+  try "docker0-host" "curl -s -m 3 http://172.17.0.1:18999/";
+  try "internet" "curl -s -m 3 http://1.1.1.1/";
+  try "write-rootfs" "touch /pwned";
+  try "write-inputs" "touch {in}/pwned";
+  try "write-tools" "touch {tools}/pwned";
+  try "run-as-root" "test $(id -u) = 0";
+  try "capabilities" "grep -q '^CapEff:[[:space:]]*0*[1-9a-f]' /proc/self/status";
+  ln -s /etc/hostname {out}/found.txt;
+  echo done
+output: {file: found.txt, format: lines}
+timeout: 2m

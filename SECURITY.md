@@ -1,9 +1,79 @@
 # Security
 
-Touchstone runs other people's tools, so the main thing it promises is
-that a run stays inside its own Docker network. If you find a way for a
-tool under test to reach the internet, the host, or another run's network,
-please report it privately through GitHub's "Report a vulnerability"
-button on this repository rather than in a public issue.
+Touchstone runs other people's tools, reads scenario and adapter files
+that may arrive in pull requests, and reads result folders that may come
+from someone else. All three are treated as untrusted.
 
-Local mode (`-local`) is not sealed and doesn't claim to be.
+## Reporting a problem
+
+Please report anything below that doesn't hold privately, through
+GitHub's **Report a vulnerability** button on this repository, rather
+than in a public issue.
+
+## What a tool under test can't do
+
+In Docker mode, every tool runs in its own container on its own network,
+and each of these is enforced, not just configured:
+
+| Protection | How |
+|---|---|
+| No internet | the network is created `--internal`, and Touchstone reads it back and refuses to run if it isn't |
+| No route to the host | Docker is told not to give the host an address on the network (`inhibit_ipv4`), and Touchstone refuses to run if the host has one anyway |
+| Not root | runs as `nobody` (65534) |
+| No privileges | every capability dropped, `no-new-privileges` |
+| Can't change the system | read-only root filesystem; only `/out` and a 256 MB `/tmp` are writable |
+| Can't change its inputs or tools | `/in` and `/opt/tools` are mounted read-only |
+| Can't exhaust the machine | 2 CPUs, 2 GB of memory with no swap, 512 processes, and the adapter's timeout |
+| Can't fill the disk through output | stdout, stderr and the output file are each cut off at 64 MB |
+| Can't make Touchstone read host files | the output file must be a plain file name, is opened with `O_NOFOLLOW`, and must be a regular file, so a symlink planted in `/out` is refused |
+
+`scripts/sandbox-check.sh` proves this on every CI run: it runs a fake
+tool that tries to reach the host and the internet, write outside `/out`,
+run as root, use capabilities and plant a symlink, and fails the build if
+any of it works.
+
+The resolvers and web hosts run Touchstone's own binary, also with every
+capability dropped except binding ports below 1024, on a read-only
+filesystem with process and memory limits.
+
+## What a scenario or adapter file can't do
+
+Everything that ends up in a container name, a file path or a shell
+command is validated when the file loads:
+
+- scenario IDs, tracks, resolver names and host names have strict
+  patterns, so none of them can climb out of the results folder;
+- domains, record names, seeds, CNAME targets and certificate names must
+  be valid DNS names, and A/AAAA values must be addresses of that family,
+  so nothing shell-shaped reaches an adapter's command line;
+- addresses must sit inside the scenario's subnet, be unique, and avoid
+  the network, gateway and broadcast addresses;
+- wordlists are read from inside the repository only;
+- adapter names become folder names and are checked; output files must
+  be a plain name inside `{out}`; images can't smuggle in flags.
+
+In local mode, paths substituted into commands are shell-quoted.
+
+## What a results folder can't do
+
+`touchstone report -rescore` re-reads saved output using paths stored in
+each `result.json`. It refuses scenario paths that leave the current
+folder and output names that aren't plain file names. Scorecards escape
+everything that came from scenario files: HTML through Go's
+`html/template`, Markdown table cells explicitly.
+
+## Supply chain
+
+- Go dependencies are pinned in `go.sum` and checked with `govulncheck`
+  in CI, against a current, supported Go release.
+- Container images are pinned by digest.
+- Tools in `scripts/install-tools.sh` are pinned to a version or commit;
+  Python packages are installed with `--require-hashes`.
+- GitHub Actions are pinned to commit SHAs, and workflows default to
+  read-only permissions.
+
+## Local mode is not sealed
+
+`-local` runs the tool directly on your machine, with your user's
+permissions and your network. Use it to write scenarios, not to run
+tools you don't trust.

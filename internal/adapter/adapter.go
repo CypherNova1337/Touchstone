@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
 )
+
+var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
 
 type Adapter struct {
 	Name     string   `yaml:"name"`
@@ -46,8 +49,17 @@ func Load(path string) (*Adapter, error) {
 	if a.Name == "" {
 		a.Name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	}
+	if !nameRe.MatchString(a.Name) {
+		return nil, fmt.Errorf("%s: name %q: use letters, digits and . _ + - (it becomes a folder name)", path, a.Name)
+	}
 	if strings.TrimSpace(a.Run) == "" {
 		return nil, fmt.Errorf("%s: run is empty", path)
+	}
+	if f := a.Output.File; f != "" && (f != filepath.Base(f) || f == "." || f == ".." || strings.ContainsAny(f, `/\`)) {
+		return nil, fmt.Errorf("%s: output file %q must be a plain file name inside {out}", path, f)
+	}
+	if strings.ContainsAny(a.Image, " \t\n;&|$`'\"") || strings.HasPrefix(a.Image, "-") {
+		return nil, fmt.Errorf("%s: image %q is not a valid image reference", path, a.Image)
 	}
 	switch a.Output.Format {
 	case "":

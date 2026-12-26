@@ -47,7 +47,7 @@ func cmdRun(args []string) error {
 	pool := fs.String("subnet-pool", defaultPool, "range that parallel runs take their /24 networks from")
 	gate := fs.String("fail-under", "", "exit 3 if any tool is below these, e.g. precision=0.95,recall=0.8")
 	local := fs.Bool("local", false, "run resolvers on loopback and the tool on this machine (not sealed; needs port 53)")
-	base := fs.String("image", "debian:bookworm-slim", "base image for the range and for tools without their own image")
+	base := fs.String("image", "debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c", "base image for the range and for tools without their own image")
 	toolsDir := fs.String("tools-dir", "tools/bin", "folder of tool binaries, put on PATH for every tool")
 	rangeBin := fs.String("range-binary", "", "linux build of touchstone for the range containers (default: this binary on linux)")
 	quiet := fs.Bool("q", false, "only print the summary")

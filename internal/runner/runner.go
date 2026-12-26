@@ -147,14 +147,16 @@ func finish(a *adapter.Adapter, s *scenario.Scenario, dir string, res *Result) {
 }
 
 func grade(s *scenario.Scenario, dir string, res *Result) {
-	src := filepath.Join(dir, "stdout.txt")
+	srcDir, name := dir, "stdout.txt"
 	if res.Output.File != "" {
-		src = filepath.Join(dir, "out", res.Output.File)
+		srcDir, name = filepath.Join(dir, "out"), res.Output.File
 	}
 	var names []string
-	if f, err := os.Open(src); err == nil {
+	if f, err := openOutput(srcDir, name); err == nil {
 		names = score.Parse(f, res.Output.Format, res.Output.Field)
 		f.Close()
+	} else if !os.IsNotExist(err) {
+		res.Error = strings.TrimSpace(res.Error + "\nreading output: " + err.Error())
 	}
 	res.Score = score.Score(s, zone.New(s), names)
 	res.QueriesPerTP = 0
@@ -168,6 +170,14 @@ func grade(s *scenario.Scenario, dir string, res *Result) {
 func Rescore(dir string, res *Result) error {
 	if res.ScenarioPath == "" {
 		return fmt.Errorf("%s: result has no scenario path (made before 0.2.0)", dir)
+	}
+	// result.json may come from someone else: only follow paths that stay
+	// inside the current folder, and only plain output file names.
+	if p := filepath.Clean(res.ScenarioPath); filepath.IsAbs(p) || p == ".." || strings.HasPrefix(p, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("%s: scenario path %q leaves the current folder; refusing to rescore", dir, res.ScenarioPath)
+	}
+	if f := res.Output.File; f != "" && f != filepath.Base(f) {
+		return fmt.Errorf("%s: output file %q is not a plain file name; refusing to rescore", dir, f)
 	}
 	if res.Error != "" && res.Command == "" {
 		return nil
@@ -253,7 +263,11 @@ func runLocal(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, r
 		return err
 	}
 	first := LocalIP(s.TrustedResolvers()[0].IP)
-	cmdline, err := a.Expand(vars(s, filepath.Join(dir, "in"), filepath.Join(dir, "out"), o.ToolsDir, first))
+	v := vars(s, filepath.Join(dir, "in"), filepath.Join(dir, "out"), o.ToolsDir, first)
+	for _, k := range []string{"seeds", "wordlist", "resolvers", "trusted", "out", "in", "tools", "candidates"} {
+		v[k] = shellQuote(v[k])
+	}
+	cmdline, err := a.Expand(v)
 	if err != nil {
 		return err
 	}
@@ -274,8 +288,8 @@ func runLocal(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, r
 }
 
 func runCmd(ctx context.Context, cmd *exec.Cmd, dir string, res *Result) {
-	stdout, _ := os.Create(filepath.Join(dir, "stdout.txt"))
-	stderr, _ := os.Create(filepath.Join(dir, "stderr.txt"))
+	stdout, _ := createCapped(filepath.Join(dir, "stdout.txt"))
+	stderr, _ := createCapped(filepath.Join(dir, "stderr.txt"))
 	defer stdout.Close()
 	defer stderr.Close()
 	cmd.Stdout, cmd.Stderr = stdout, stderr
@@ -338,7 +352,8 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 	tools, _ := filepath.Abs(o.ToolsDir)
 
 	netName := "touchstone-" + randID()
-	if _, err := docker("network", "create", "--internal", "--subnet", s.Subnet, netName); err != nil {
+	createArgs := append([]string{"network", "create", "--subnet", s.Subnet}, networkOptions...)
+	if _, err := docker(append(createArgs, netName)...); err != nil {
 		return err
 	}
 	var containers []string
@@ -351,6 +366,9 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 	if internal, err := docker("network", "inspect", "-f", "{{.Internal}}", netName); err != nil || internal != "true" {
 		return fmt.Errorf("network %s is not internal; refusing to run", netName)
 	}
+	if ip, err := hostOnSubnet(s.Subnet); err != nil || ip != "" {
+		return fmt.Errorf("this machine has address %s on the run's network %s, so the tool could reach its services; refusing to run (Docker too old for inhibit_ipv4?)", ip, s.Subnet)
+	}
 
 	mounts := []string{
 		"-v", bin + ":/usr/local/bin/touchstone:ro",
@@ -359,7 +377,8 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 	}
 	for _, r := range s.World.Resolvers {
 		name := netName + "-" + r.Name
-		args := append([]string{"run", "-d", "--name", name, "--network", netName, "--ip", r.IP}, mounts...)
+		args := append([]string{"run", "-d", "--name", name, "--network", netName, "--ip", r.IP}, rangeHardening...)
+		args = append(args, mounts...)
 		args = append(args, o.BaseImage, "touchstone", "serve-dns",
 			"-scenario", "/repo/"+filepath.ToSlash(rel), "-resolver", r.Name,
 			"-listen", "0.0.0.0:53", "-stats", "/range/"+r.Name+".json")
@@ -374,7 +393,8 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 			continue
 		}
 		name := netName + "-" + h.Name
-		args := append([]string{"run", "-d", "--name", name, "--network", netName, "--ip", h.IP}, mounts...)
+		args := append([]string{"run", "-d", "--name", name, "--network", netName, "--ip", h.IP}, rangeHardening...)
+		args = append(args, mounts...)
 		args = append(args, o.BaseImage, "touchstone", "serve-web",
 			"-scenario", "/repo/"+filepath.ToSlash(rel), "-host", h.Name, "-stats", "/range/web-"+h.Name+".json")
 		args = append(args, loadFlags(s, j)...)
@@ -384,7 +404,8 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 		containers = append(containers, name)
 	}
 
-	args := append([]string{"run", "--rm", "--network", netName}, mounts...)
+	args := append([]string{"run", "--rm", "--network", netName}, rangeHardening...)
+	args = append(args, mounts...)
 	args = append(args, o.BaseImage, "touchstone", "selftest", "-inside")
 	args = append(args, loadFlags(s, j)...)
 	args = append(args, "/repo/"+filepath.ToSlash(rel))
@@ -414,9 +435,9 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 		"-v", filepath.Join(absDir, "out") + ":/out",
 		"-v", tools + ":" + containerTools + ":ro",
 		"-w", "/out",
-		"-e", "PATH=" + containerTools + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-		"--cpus", "2", "--memory", "2g",
-		"--entrypoint", "sh", image, "-c", cmdline}
+		"-e", "PATH=" + containerTools + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+	targs = append(targs, toolHardening...)
+	targs = append(targs, "--entrypoint", "sh", image, "-c", cmdline)
 	ctx, cancel := context.WithTimeout(context.Background(), a.TimeoutOr(10*time.Minute))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "docker", targs...)

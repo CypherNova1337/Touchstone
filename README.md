@@ -59,9 +59,11 @@ wrong and why.
 
 ## Features
 
-- **Sealed runs.** Every run gets its own `--internal` Docker network
-  with one container per resolver. Touchstone checks the network really
-  is internal before it starts the tool, and nothing reaches the internet.
+- **Sealed, hardened runs.** Every run gets its own internal Docker
+  network that the host has no address on. Tools run as `nobody` with no
+  capabilities, a read-only filesystem and hard resource limits, and a
+  hostile-tool test in CI proves none of it can be escaped. See
+  [SECURITY.md](SECURITY.md).
 - **Worlds that check themselves.** Each scenario carries probes that run
   before any tool is scored. A broken world is skipped, never graded.
 - **Grading from the world itself.** The answer key is computed from the
@@ -82,7 +84,7 @@ wrong and why.
 
 ## Quick start
 
-You'll need Go 1.22+ and Docker.
+You'll need Go 1.26+ and Docker 27+.
 
 ```sh
 git clone https://github.com/CypherNova1337/touchstone
@@ -279,8 +281,15 @@ sealed and needs permission to bind port 53.
 ## FAQ
 
 **Does anything leave my machine?**
-Not in Docker mode. Runs happen on internal networks with no route out,
-and Touchstone checks that before starting a tool.
+Not in Docker mode. Runs happen on internal networks with no route out
+and no route to the host, and Touchstone checks both before starting a
+tool.
+
+**Is it safe to run a tool I don't trust?**
+That's what it's built for. The tool can't reach the host or the
+internet, can't write outside its output folder, runs without root or
+capabilities, and can't trick Touchstone into reading host files.
+[SECURITY.md](SECURITY.md) lists every protection and how it's tested.
 
 **Why are some of the worlds so small?**
 Each one tests a single idea. A world with five hosts and a rotating
@@ -298,9 +307,10 @@ exact command, stdout, stderr and output file, so you can check.
 
 ## Security
 
-See [SECURITY.md](SECURITY.md). The short version: if a tool under test
-can reach anything outside its run's network, that's a bug worth
-reporting privately.
+[SECURITY.md](SECURITY.md) has the threat model: what a tool under test,
+a scenario file and a results folder can and can't do, and how each
+protection is checked. If you find a way around one, please report it
+privately.
 
 ## License
 

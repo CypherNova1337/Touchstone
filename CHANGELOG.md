@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+Security hardening. Touchstone runs untrusted tools and reads files
+from pull requests, so this release closes every gap found in a review
+of both:
+
+- **Fixed: a tool could reach services on the host.** Internal Docker
+  networks still gave the host an address on the bridge. Networks are
+  now created with `inhibit_ipv4`, and Touchstone refuses to run if the
+  host has an address on a run's network anyway.
+- Tool containers run as `nobody` with every capability dropped,
+  `no-new-privileges`, a read-only root filesystem, a small `/tmp`, and
+  memory, swap, CPU and process limits. Range containers keep only the
+  right to bind low ports.
+- A tool's output file is opened with `O_NOFOLLOW` and must be a regular
+  file, so a symlink in `/out` can't make Touchstone read a host file.
+  Output, stdout and stderr are capped at 64 MB.
+- Strict validation of everything in scenario and adapter files that can
+  reach a path, container name or shell command; wordlists must live
+  inside the repository; local-mode paths are shell-quoted.
+- `report -rescore` refuses paths in `result.json` that leave the
+  current folder. Markdown scorecards escape scenario text.
+- Web hosts have read, write and idle timeouts and a header size limit.
+- Go 1.27.5 toolchain (go 1.26 minimum) and updated dependencies:
+  `govulncheck` now reports nothing, down from 46 standard-library and
+  11 package vulnerabilities.
+- Images pinned by digest, massdns pinned to a commit, Python packages
+  installed with `--require-hashes`, GitHub Actions pinned to commit SHAs,
+  read-only workflow permissions.
+- CI runs `govulncheck` and `scripts/sandbox-check.sh`, which runs a fake
+  tool that tries every escape above and fails the build if one works.
+- SECURITY.md now documents the threat model.
+
 - dns-helix adapter and install script moved to 1.2.0.
 - `touchstone run` checks that Docker is reachable before starting, instead
   of recording every run as an error.

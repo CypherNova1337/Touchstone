@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -158,10 +159,13 @@ func LoadWith(path string, opt Options) (*Scenario, error) {
 	s.Seed += opt.SeedOffset
 
 	if s.Input.Wordlist != "" {
-		wl := s.Input.Wordlist
-		if !filepath.IsAbs(wl) {
-			wl = filepath.Join(repoRoot(path), wl)
+		// Wordlists are read from inside the repository only: a scenario from
+		// someone else must not be able to hand a tool any file on the host.
+		rel := filepath.Clean(s.Input.Wordlist)
+		if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return nil, fmt.Errorf("%s: wordlist %q must be a path inside the repository", path, s.Input.Wordlist)
 		}
+		wl := filepath.Join(repoRoot(path), rel)
 		data, err := os.ReadFile(wl)
 		if err != nil {
 			return nil, fmt.Errorf("%s: wordlist: %w", path, err)
@@ -247,9 +251,60 @@ func seedLabels(seed int64) [10]string {
 	return out
 }
 
+var (
+	idRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$`)
+	trackRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	// Resolver and host names end up in container and file names.
+	nameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,30}$`)
+	// DNS names: letters, digits, hyphens and underscores, optional leading "*.".
+	labelRe = regexp.MustCompile(`^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$`)
+)
+
+// validDNSName accepts a hostname, with "*." in front when wildcard is true.
+func validDNSName(n string, wildcard bool) bool {
+	n = strings.TrimSuffix(strings.ToLower(n), ".")
+	if wildcard {
+		n = strings.TrimPrefix(n, "*.")
+		if n == "*" {
+			return true
+		}
+	}
+	if n == "" || len(n) > 253 {
+		return false
+	}
+	for _, l := range strings.Split(n, ".") {
+		if !labelRe.MatchString(l) {
+			return false
+		}
+	}
+	return true
+}
+
+// usableHost reports whether ip can be given to a container: not the
+// network or broadcast address, and not .1, which Docker keeps for itself.
+func usableHost(ip net.IP, n *net.IPNet) bool {
+	ip4, base := ip.To4(), n.IP.To4()
+	if ip4 == nil || base == nil {
+		return false
+	}
+	ones, bits := n.Mask.Size()
+	host := uint32(0)
+	for i := 0; i < 4; i++ {
+		host = host<<8 | uint32(ip4[i]&^n.Mask[i])
+	}
+	last := uint32(1)<<(bits-ones) - 1
+	return host > 1 && host < last
+}
+
 func (s *Scenario) validate() error {
 	if s.ID == "" {
 		return fmt.Errorf("missing id")
+	}
+	if !idRe.MatchString(s.ID) || strings.Contains(s.ID, "..") {
+		return fmt.Errorf("id %q: use lowercase letters, digits, '.', '-', '_' and '/'", s.ID)
+	}
+	if s.Track != "" && !trackRe.MatchString(s.Track) {
+		return fmt.Errorf("track %q: use lowercase letters, digits and '-'", s.Track)
 	}
 	if len(s.World.Zones) == 0 {
 		return fmt.Errorf("no zones")
@@ -264,6 +319,9 @@ func (s *Scenario) validate() error {
 	for i := range s.World.Zones {
 		z := &s.World.Zones[i]
 		z.Name = Canon(z.Name)
+		if !validDNSName(z.Name, false) {
+			return fmt.Errorf("zone %q is not a valid DNS name", z.Name)
+		}
 		for j := range z.Records {
 			r := &z.Records[j]
 			r.Type = strings.ToUpper(r.Type)
@@ -275,6 +333,28 @@ func (s *Scenario) validate() error {
 			if r.Value == "" && len(r.Values) == 0 {
 				return fmt.Errorf("zone %s: record %q has no value", z.Name, r.Name)
 			}
+			if r.Name != "@" && !validDNSName(r.Name, true) {
+				return fmt.Errorf("zone %s: record name %q is not a valid DNS name", z.Name, r.Name)
+			}
+			for _, v := range append([]string{r.Value}, r.Values...) {
+				if v == "" || strings.HasPrefix(v, "@") {
+					continue
+				}
+				switch r.Type {
+				case "A", "AAAA":
+					if ip := net.ParseIP(v); ip == nil || (r.Type == "A") != (ip.To4() != nil) {
+						return fmt.Errorf("zone %s: record %q: %q is not an %s address", z.Name, r.Name, v, r.Type)
+					}
+				case "CNAME":
+					if !validDNSName(v, false) {
+						return fmt.Errorf("zone %s: record %q: CNAME target %q is not a valid DNS name", z.Name, r.Name, v)
+					}
+				case "TXT":
+					if len(v) > 255 || strings.ContainsAny(v, "\x00\r\n") {
+						return fmt.Errorf("zone %s: record %q: TXT value must be one line of at most 255 bytes", z.Name, r.Name)
+					}
+				}
+			}
 		}
 	}
 	if len(s.World.Resolvers) == 0 {
@@ -284,11 +364,42 @@ func (s *Scenario) validate() error {
 		s.Input.Domain = s.World.Zones[0].Name
 	}
 	s.Input.Domain = Canon(s.Input.Domain)
+	if !validDNSName(s.Input.Domain, false) {
+		return fmt.Errorf("input.domain %q is not a valid DNS name", s.Input.Domain)
+	}
+	for _, seed := range s.Input.Seeds {
+		if !validDNSName(seed, false) {
+			return fmt.Errorf("input.seeds: %q is not a valid DNS name", seed)
+		}
+	}
+	if ones, bits := subnet.Mask.Size(); bits != 32 || ones < 16 || ones > 28 {
+		return fmt.Errorf("subnet %s: use an IPv4 network between /16 and /28", s.Subnet)
+	}
 	seen := map[string]bool{}
+	usedIP := map[string]string{}
+	claim := func(who, ip string) error {
+		if prev, dup := usedIP[ip]; dup {
+			return fmt.Errorf("%s: address %s already used by %s", who, ip, prev)
+		}
+		usedIP[ip] = who
+		return nil
+	}
 	for _, r := range s.World.Resolvers {
 		ip := net.ParseIP(r.IP)
-		if r.Name == "" || ip == nil || !subnet.Contains(ip) {
-			return fmt.Errorf("resolver %q: needs a name and an IP inside %s", r.Name, s.Subnet)
+		if !nameRe.MatchString(r.Name) || ip == nil || !subnet.Contains(ip) {
+			return fmt.Errorf("resolver %q: needs a short lowercase name and an IP inside %s", r.Name, s.Subnet)
+		}
+		if !usableHost(ip, subnet) {
+			return fmt.Errorf("resolver %q: %s can't be used (network, .1 or broadcast address)", r.Name, r.IP)
+		}
+		if err := claim("resolver "+r.Name, ip.String()); err != nil {
+			return err
+		}
+		if r.HijackIP != "" && net.ParseIP(r.HijackIP).To4() == nil {
+			return fmt.Errorf("resolver %q: hijack_ip %q is not an IPv4 address", r.Name, r.HijackIP)
+		}
+		if r.Drop < 0 || r.Drop > 1 || r.Servfail < 0 || r.Servfail > 1 || r.QPS < 0 {
+			return fmt.Errorf("resolver %q: drop and servfail are fractions between 0 and 1, qps can't be negative", r.Name)
 		}
 		if seen[r.Name] {
 			return fmt.Errorf("resolver %q listed twice", r.Name)
@@ -303,8 +414,30 @@ func (s *Scenario) validate() error {
 	hosts := map[string]bool{}
 	for i, h := range s.World.Hosts {
 		ip := net.ParseIP(h.IP)
-		if h.Name == "" || ip == nil || !subnet.Contains(ip) {
-			return fmt.Errorf("host %q: needs a name and an IP inside %s", h.Name, s.Subnet)
+		if !nameRe.MatchString(h.Name) || ip == nil || !subnet.Contains(ip) {
+			return fmt.Errorf("host %q: needs a short lowercase name and an IP inside %s", h.Name, s.Subnet)
+		}
+		if !usableHost(ip, subnet) {
+			return fmt.Errorf("host %q: %s can't be used (network, .1 or broadcast address)", h.Name, h.IP)
+		}
+		if err := claim("host "+h.Name, ip.String()); err != nil {
+			return err
+		}
+		for _, c := range h.Cert {
+			if !validDNSName(c, true) {
+				return fmt.Errorf("host %q: certificate name %q is not a valid DNS name", h.Name, c)
+			}
+		}
+		if len(h.Site) > 64 || strings.ContainsAny(h.Site, "\x00\r\n") {
+			return fmt.Errorf("host %q: site name must be one line of at most 64 characters", h.Name)
+		}
+		if h.RootRedirect != "" && (!strings.HasPrefix(h.RootRedirect, "/") || strings.HasPrefix(h.RootRedirect, "//") || strings.ContainsAny(h.RootRedirect, "\\\r\n")) {
+			return fmt.Errorf("host %q: root_redirect must be a path like /en/", h.Name)
+		}
+		if h.RedirectTo != "" {
+			if u, err := url.Parse(h.RedirectTo); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				return fmt.Errorf("host %q: redirect_to must be an http or https URL", h.Name)
+			}
 		}
 		if seen[h.Name] || hosts[h.Name] {
 			return fmt.Errorf("host %q: name already used", h.Name)
@@ -313,8 +446,9 @@ func (s *Scenario) validate() error {
 			return fmt.Errorf("host %q: unknown role %q", h.Name, h.Role)
 		}
 		if h.Delay != "" {
-			if _, err := time.ParseDuration(h.Delay); err != nil {
-				return fmt.Errorf("host %q: delay: %w", h.Name, err)
+			d, err := time.ParseDuration(h.Delay)
+			if err != nil || d < 0 || d > time.Minute {
+				return fmt.Errorf("host %q: delay must be a duration up to 1m", h.Name)
 			}
 		}
 		if h.Role == "redirect" && h.RedirectTo == "" {
@@ -343,6 +477,9 @@ func (s *Scenario) validate() error {
 	}
 	if len(s.World.Hosts) > 0 && s.World.Site.Name == "" {
 		s.World.Site.Name = "Acme"
+	}
+	if len(s.World.Site.Name) > 64 || strings.ContainsAny(s.World.Site.Name, "\x00\r\n") {
+		return fmt.Errorf("site name must be one line of at most 64 characters")
 	}
 	for _, p := range s.Selftest {
 		if p.URL != "" {

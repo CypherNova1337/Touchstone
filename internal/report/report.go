@@ -284,6 +284,13 @@ func (r Row) notes() []string {
 	return n
 }
 
+// md makes text safe inside a Markdown table cell: scenario titles and
+// versions can come from anyone's pull request and end up in CI summaries.
+func md(s string) string {
+	r := strings.NewReplacer("|", "\\|", "\n", " ", "\r", " ", "<", "&lt;", ">", "&gt;", "[", "\\[", "]", "\\]", "`", "'")
+	return r.Replace(s)
+}
+
 func Markdown(c Card) string {
 	var b strings.Builder
 	b.WriteString("# Touchstone scorecard\n\n")
@@ -306,13 +313,13 @@ func Markdown(c Card) string {
 			silent += fmt.Sprintf(" (%d errors)", t.Errors)
 		}
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %.2f | %d | %s | %s | %d | %.1fs |\n",
-			t.Tool, ver, pct(t.Precision), pct(t.Recall), t.F1, t.FP, silent, qpf, t.OffTarget, t.Seconds)
+			md(t.Tool), md(ver), pct(t.Precision), pct(t.Recall), t.F1, t.FP, silent, qpf, t.OffTarget, t.Seconds)
 	}
 	b.WriteString("\n¹ Adapter not yet reviewed by the tool's maintainer.\n")
 	for _, sc := range c.Scenarios {
-		fmt.Fprintf(&b, "\n## %s\n\n", sc.ID)
+		fmt.Fprintf(&b, "\n## %s\n\n", md(sc.ID))
 		if sc.Title != "" {
-			b.WriteString(sc.Title + "\n\n")
+			b.WriteString(md(sc.Title) + "\n\n")
 		}
 		b.WriteString("| Tool | Found | Precision | Recall | Wrong | Notes |\n|---|---|---|---|---|---|\n")
 		for _, r := range sc.Rows {
@@ -322,7 +329,10 @@ func Markdown(c Card) string {
 					notes[i] = "**" + n + "**"
 				}
 			}
-			fmt.Fprintf(&b, "| %s | %d of %d | %s | %s | %s | %s |\n", r.Tool, r.TP, r.Expected,
+			for i := range notes {
+				notes[i] = md(notes[i])
+			}
+			fmt.Fprintf(&b, "| %s | %d of %d | %s | %s | %s | %s |\n", md(r.Tool), r.TP, r.Expected,
 				pct(r.Precision), r.recallText(), r.wrongText(), strings.Join(notes, "; "))
 		}
 	}
