@@ -1,0 +1,27 @@
+id: oast/redirect-traps
+track: oast
+title: Three open redirects and one real SSRF.
+description: >
+  Every redirect a scanner follows to its own payload produces a callback
+  that looks server-side unless the scanner checks where it came from.
+seed: 3104
+world:
+  site: {name: Ridgeway Tools}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+    - name: oast.test
+      forward: "@collector"
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: collector, ip: 10.77.0.9,  role: collector, domain: oast.test}
+    - {name: r1,        ip: 10.77.0.20, role: open-redirect, path: "/go?url=/home", inject: ["param:url"]}
+    - {name: r2,        ip: 10.77.0.21, role: open-redirect, path: "/out?redirect=/home", inject: ["param:redirect"]}
+    - {name: r3,        ip: 10.77.0.22, role: open-redirect, path: "/sso?return=/home", inject: ["param:return"]}
+    - {name: proxy,     ip: 10.77.0.23, role: ssrf, path: "/proxy?url=https://example.com/", inject: ["param:url"]}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.test/go?url=http://x.example/", via: r1, status: 302}

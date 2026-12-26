@@ -39,6 +39,8 @@ jobs:
         run: ./scripts/sandbox-check.sh
       - name: DNS track, puredns
         run: ./touchstone run -q -tool adapters/puredns.yaml -track dns -parallel 4 -out results/ci/dns -fail-under precision=0.95
+      - name: OAST track, novalure
+        run: ./touchstone run -q -tool adapters/novalure.yaml -track oast -parallel 4 -out results/ci/oast -fail-under precision=0.95,recall=0.95
       - name: Origin track, voidorigin
         run: ./touchstone run -q -tool adapters/voidorigin.yaml -track origin -parallel 4 -out results/ci/origin -fail-under precision=0.95,recall=0.95
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

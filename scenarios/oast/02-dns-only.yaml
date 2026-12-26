@@ -1,0 +1,26 @@
+id: oast/dns-only
+track: oast
+title: A backend that only looks the name up and never connects.
+description: >
+  Log pipelines and analytics often resolve hostnames from headers
+  without fetching anything. The only evidence is a DNS lookup at the
+  collector. Tools that wait for an HTTP hit miss it.
+seed: 3102
+world:
+  site: {name: Birch & Bloom}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+    - name: oast.test
+      forward: "@collector"
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: collector, ip: 10.77.0.9,  role: collector, domain: oast.test}
+    - {name: app,       ip: 10.77.0.20, role: ssrf, callback: dns, inject: ["header:X-Forwarded-Host"]}
+    - {name: mirror,    ip: 10.77.0.21, role: reflect, inject: ["header:X-Forwarded-Host"]}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.test/", via: app, status: 200}

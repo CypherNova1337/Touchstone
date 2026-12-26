@@ -1,0 +1,28 @@
+id: oast/hard-mode
+track: oast
+title: Everything at once.
+description: >
+  A delayed DNS-only lookup from Referer, a URL parameter fetch, open
+  redirects and reflectors, all on one range.
+seed: 3107
+world:
+  site: {name: Harrow & Pike}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+    - name: oast.test
+      forward: "@collector"
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: collector, ip: 10.77.0.9,  role: collector, domain: oast.test}
+    - {name: logs,      ip: 10.77.0.20, role: ssrf, callback: dns, callback_delay: 20s, inject: ["header:Referer", "header:X-Forwarded-For"]}
+    - {name: fetcher,   ip: 10.77.0.21, role: ssrf, path: "/preview?url=https://example.com/", inject: ["param:url"]}
+    - {name: login,     ip: 10.77.0.22, role: open-redirect, path: "/login?next=/home", inject: ["param:next"]}
+    - {name: out,       ip: 10.77.0.23, role: open-redirect, path: "/r?url=/home", inject: ["param:url"]}
+    - {name: echo,      ip: 10.77.0.24, role: reflect, inject: ["header:X-Forwarded-For", "header:X-Forwarded-Host"]}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.test/r?url=http://x.example/", via: out, status: 302}

@@ -1,8 +1,21 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
-Security hardening. Touchstone runs untrusted tools and reads files
+OAST track:
+
+- An interactsh-compatible callback collector (`internal/oastd`): real
+  interactsh clients register with it, get payload domains and poll for
+  encrypted interactions, while it keeps its own log of every callback.
+- New target roles: `ssrf` (looks up or fetches what it finds in its
+  inject points, optionally after a delay), `reflect` and
+  `open-redirect`. Zones can forward to the collector so DNS callbacks are
+  recorded.
+- Seven OAST worlds, adapters for NovaLure 2.4.0 and a header-spray
+  baseline, `{targets}` and `{collector}` placeholders, and the OAST track
+  in CI.
+
+Security hardening, also in this release. Touchstone runs untrusted tools and reads files
 from pull requests, so this release closes every gap found in a review
 of both:
 

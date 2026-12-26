@@ -1,0 +1,27 @@
+name: header-spray
+version: interactsh-client 1.4.1 + curl 8.11.1
+homepage: https://github.com/projectdiscovery/interactsh
+tracks: [oast]
+image: curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
+notes: >
+  The script people write by hand: one interactsh payload, a numbered
+  label per target, the payload sprayed into common headers and every
+  query parameter, then 15 seconds of listening. Scored as the baseline.
+run: >
+  interactsh-client -s {collector} -json -o /tmp/hits.json -ps -psf /tmp/payload.txt -pi 2 >/tmp/client.log 2>&1 &
+  client=$!;
+  for i in $(seq 50); do [ -s /tmp/payload.txt ] && break; sleep 0.2; done;
+  base=$(head -1 /tmp/payload.txt);
+  n=0;
+  while read url; do
+    n=$((n+1)); p="t$n.$base";
+    u=$(echo "$url" | sed "s|=[^&]*|=http://$p/|g");
+    curl -s -m 5 -o /dev/null -H "X-Forwarded-For: $p" -H "X-Forwarded-Host: $p" -H "Referer: http://$p/" "$u";
+    echo "$n $url" >> /tmp/map.txt;
+  done < {targets};
+  sleep 15; kill $client; sleep 1;
+  for n in $(grep -o '"full-id":"t[0-9]*\.' /tmp/hits.json 2>/dev/null | grep -o '[0-9]*' | sort -un); do
+    awk -v n=$n '$1 == n {print $2}' /tmp/map.txt;
+  done > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 3m

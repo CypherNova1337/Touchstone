@@ -168,3 +168,60 @@ Every host is its own container at its own address, listening on 80 and
 443 with a fresh self-signed certificate. HTTP probes in `selftest` are
 sent to the `via` host with the URL's host name as the Host header and
 TLS server name, and redirects are not followed.
+
+## OAST worlds
+
+An OAST world adds a callback collector and targets that may or may not
+call back. The tool gets a list of target URLs and the collector's URL,
+and has to say which targets really make server-side requests.
+
+```yaml
+id: oast/my-case
+track: oast
+seed: 3200
+world:
+  site: {name: Juniper Market}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+    - name: oast.test
+      forward: "@collector"          # resolvers pass these queries to the collector
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: collector, ip: 10.77.0.9,  role: collector, domain: oast.test}
+    - {name: app,       ip: 10.77.0.20, role: ssrf, inject: ["header:X-Forwarded-For"]}
+    - {name: login,     ip: 10.77.0.21, role: open-redirect, path: "/login?next=/home", inject: ["param:next"]}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.test/", via: app, status: 200}
+```
+
+The collector speaks the interactsh protocol, so `interactsh-client -s
+http://oast.test` works against it unchanged. It answers DNS for its
+domain, records HTTP and DNS callbacks for registered sessions, and keeps
+its own log of every callback for the results.
+
+### Target roles
+
+| Role | What it does with its inject points |
+|---|---|
+| `ssrf` | looks up any hostname it finds and, with `callback: http`, fetches it |
+| `reflect` | echoes the values back in the page and never calls out |
+| `open-redirect` | redirects the visitor to the URL it was given |
+| `default` | ignores everything |
+
+### Target options
+
+| Option | Effect |
+|---|---|
+| `inject` | where input is read: `header:Name` or `param:name` (`header:Host` reads the Host header) |
+| `path` | path and query in the target URL handed to the tool, so tools see the parameter |
+| `callback` | `http` (default) or `dns` for a lookup without a connection |
+| `callback_delay` | call back this long after the request, up to `2m` |
+
+DNS callbacks reach the collector through the world's resolver, so their
+source address is the resolver's, just as on the internet. Each target
+makes at most 2,000 callbacks per run, 32 at a time.

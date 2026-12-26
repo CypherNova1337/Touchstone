@@ -35,7 +35,10 @@ advance. For subdomain tools: zones with wildcards, CNAME chains and
 IPv6-only hosts, served by resolvers that lie, drop packets, rate-limit
 or only speak TCP. For origin finders: a site behind a CDN front, its
 real origin hidden among look-alike shops, redirectors, wildcard-cert
-boxes and tarpits. Touchstone runs a tool inside each world on a sealed
+boxes and tarpits. For blind SSRF scanners: an interactsh-compatible
+collector, backends that call back over DNS or HTTP (some only after a
+delay), and decoys that reflect payloads or redirect the scanner into
+calling itself. Touchstone runs a tool inside each world on a sealed
 Docker network, grades every answer, and tells you exactly what it got
 wrong and why.
 
@@ -123,7 +126,7 @@ On macOS, build a linux copy for the range containers and pass it with
 
 ## Scenarios
 
-Twenty-four worlds ship today in two tracks. `touchstone list` prints
+Thirty-one worlds ship today in three tracks. `touchstone list` prints
 them, and `touchstone truth FILE` prints a DNS world's answer key.
 
 ### DNS: subdomain brute force and permutation
@@ -168,6 +171,21 @@ from its seed, in the zone and the wordlist alike. A tool can't pass by
 knowing the files, and `-reseed` changes them on every run. Writing your
 own world takes one YAML file: see [docs/scenarios.md](docs/scenarios.md).
 
+### OAST: blind SSRF and out-of-band callbacks
+
+The tool gets target URLs and the address of the world's callback
+collector, and has to say which targets really make server-side requests.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `oast/basic` | One backend fetches whatever is in `X-Forwarded-For`, beside a reflector |
+| `oast/dns-only` | A backend that only looks the name up, so the only evidence is DNS |
+| `oast/param` | SSRF through `?url=` next to an open redirect on `?next=` |
+| `oast/redirect-traps` | Three open redirects and one real SSRF |
+| `oast/delayed` | A callback that arrives 25 seconds after the request |
+| `oast/host-header` | A reverse proxy that fetches from whatever is in `Host` |
+| `oast/hard-mode` | Delayed DNS-only lookups, parameter SSRF, redirects and reflectors together |
+
 ## Tools
 
 | Adapter | Tool | Mode |
@@ -181,6 +199,8 @@ own world takes one YAML file: see [docs/scenarios.md](docs/scenarios.md).
 | `voidorigin` | [VoidOrigin](https://github.com/CypherNova1337/VoidOrigin) 2.1.0 | origin verification of a candidate list |
 | `hakoriginfinder` | [hakoriginfinder](https://github.com/hakluke/hakoriginfinder) | Levenshtein match of candidates against the site |
 | `exact-hash` | curl + sha256 | the naive baseline: identical body or nothing |
+| `novalure` | [NovaLure](https://github.com/CypherNova1337/NovaLure) 2.4.0 | header and parameter OAST probes through interactsh |
+| `header-spray` | interactsh-client + curl | the hand-written baseline: payload in common headers and parameters |
 
 Each adapter is a short YAML file that says how to start the tool and
 where its answers end up, using the settings the tool's own docs
@@ -210,14 +230,18 @@ hosts counts for more. The exact rules, including what makes a name
 flowchart LR
     S[scenario.yaml] --> W[world + answer key]
     W --> R[resolver containers<br/>honest, hijacking, flaky, …]
-    W --> H[web host containers<br/>front, origin, decoys]
+    W --> H[web host containers<br/>front, origin, targets, decoys]
+    W --> O[callback collector<br/>interactsh-compatible]
     subgraph sealed [internal Docker network]
         R
         H
+        O
         T[tool container]
     end
     T <-- DNS --> R
     T <-- HTTP/S --> H
+    T <-- register, poll --> O
+    H -. callbacks .-> O
     T --> O[raw output] --> G[grade against the world]
     W --> G
     R -->|query stats| G
@@ -273,7 +297,7 @@ sealed and needs permission to bind port 53.
 - [x] **0.1** DNS track, sealed runner, scorecards
 - [x] **0.2** Parallel runs, repeats and reseeding, stability, diff, gates, HTML and JSON scorecards, GitHub Action
 - [x] **0.3** Origin discovery track: web hosts, look-alike shops, redirectors, wildcard certificates, tarpits
-- [ ] **0.4** OAST track: an interactsh-compatible collector and callback-correlation worlds
+- [x] **0.4** OAST track: an interactsh-compatible collector, SSRF targets, open-redirect and reflection decoys, delayed callbacks
 - [ ] **0.5** Web misconfiguration track (CORS, CRLF, hop-by-hop) and secrets in minified JS bundles
 - [ ] **0.6** Known-answer tests for pattern files (gf, nuclei matchers)
 - [ ] **1.0** Frozen scenario format, holdout seeds, first public scorecard with maintainer-reviewed adapters

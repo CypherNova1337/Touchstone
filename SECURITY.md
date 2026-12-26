@@ -32,9 +32,14 @@ tool that tries to reach the host and the internet, write outside `/out`,
 run as root, use capabilities and plant a symlink, and fails the build if
 any of it works.
 
-The resolvers and web hosts run Touchstone's own binary, also with every
-capability dropped except binding ports below 1024, on a read-only
-filesystem with process and memory limits.
+The resolvers, web hosts and the callback collector run Touchstone's own
+binary, also with every capability dropped except binding ports below
+1024, on a read-only filesystem with process and memory limits. They are
+written to survive a hostile tool: every server has read, write and idle
+timeouts and header limits; the collector caps sessions (64), stored
+interactions (5,000 per session) and request bodies (64 KB) and only
+accepts RSA keys of 2048 to 8192 bits; an SSRF target makes at most
+2,000 callbacks per run, 32 at a time, and only to hostnames.
 
 ## What a scenario or adapter file can't do
 

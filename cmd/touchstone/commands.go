@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
+	"github.com/CypherNova1337/touchstone/internal/oastd"
 	"github.com/CypherNova1337/touchstone/internal/report"
 	"github.com/CypherNova1337/touchstone/internal/runner"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
@@ -125,7 +126,11 @@ func cmdList(args []string) error {
 	}
 	for _, s := range scens {
 		if len(s.World.Hosts) > 0 {
-			fmt.Printf("%-28s %-6s %2d origins of %2d candidates  %s\n", s.ID, s.Track, len(s.OriginHosts()), len(s.CandidateHosts()), s.Title)
+			what := "origins"
+			if s.Track == "oast" {
+				what = "vulnerable"
+			}
+			fmt.Printf("%-28s %-6s %2d %-10s of %2d targets  %s\n", s.ID, s.Track, len(s.OriginHosts()), what, len(s.CandidateHosts()), s.Title)
 			continue
 		}
 		real := 0
@@ -200,6 +205,9 @@ func cmdServe(args []string) error {
 		if h.Listens() {
 			fmt.Printf("%-12s %-5s %s  %s\n", h.Name, h.Role, running.Addr(h.Name, 80), running.Addr(h.Name, 443))
 		}
+		if h.Role == "collector" {
+			fmt.Printf("%-12s dns   %s  (callbacks for *.%s)\n", "", running.Addr(h.Name, 53), h.Domain)
+		}
 	}
 	fmt.Println("serving; Ctrl+C to stop")
 	sig := make(chan os.Signal, 1)
@@ -212,7 +220,11 @@ func cmdServe(args []string) error {
 	}
 	for _, srv := range running.Web {
 		st := srv.Stats()
-		fmt.Printf("%-12s %d requests, %d over https\n", st.Host, st.Requests, st.HTTPS)
+		fmt.Printf("%-12s %d requests, %d over https, %d callbacks\n", st.Host, st.Requests, st.HTTPS, st.Callbacks)
+	}
+	for _, c := range running.Collectors {
+		st := c.Stats()
+		fmt.Printf("%-12s %d sessions, %d polls, %d callbacks received\n", st.Host, st.Sessions, st.Polls, len(st.Callbacks))
 	}
 	return nil
 }
@@ -232,6 +244,20 @@ func cmdServeWeb(args []string) error {
 	h, ok := s.Host(*name)
 	if !ok {
 		return fmt.Errorf("no host %q in %s", *name, *path)
+	}
+	if h.Role == "collector" {
+		c := oastd.New(s, h)
+		if err := c.Start("0.0.0.0:80", "0.0.0.0:443", "0.0.0.0:53", ""); err != nil {
+			return err
+		}
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+		<-sig
+		c.Stop()
+		if *stats != "" {
+			return c.WriteStats(*stats)
+		}
+		return nil
 	}
 	srv := webd.New(s, h)
 	if err := srv.Start("0.0.0.0:80", "0.0.0.0:443"); err != nil {

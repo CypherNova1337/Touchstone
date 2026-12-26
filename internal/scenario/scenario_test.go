@@ -105,3 +105,54 @@ func TestValidationRejectsHostileScenarios(t *testing.T) {
 		}
 	}
 }
+
+func TestOASTFieldsAreChecked(t *testing.T) {
+	base := `id: t/oast
+track: oast
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.1}
+    - name: oast.test
+      forward: "@collector"
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: collector, ip: 10.77.0.9, role: collector, domain: oast.test}
+    - {name: app, ip: 10.77.0.20, role: ssrf, path: "/f?url=x", inject: ["param:url"]}
+selftest:
+  - {url: "http://shop.test/", via: app, status: 200}
+`
+	dir := t.TempDir()
+	p := filepath.Join(dir, "s.yaml")
+	os.WriteFile(p, []byte(base), 0o644)
+	s, err := Load(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hs := s.OriginHosts(); len(hs) != 1 || hs[0].Name != "app" || hs[0].Callback != "http" {
+		t.Fatalf("oast truth: %+v", hs)
+	}
+	if cs := s.CandidateHosts(); len(cs) != 1 {
+		t.Fatalf("the collector must not be a target: %+v", cs)
+	}
+	for name, swap := range map[string][2]string{
+		"bad inject":        {`inject: ["param:url"]`, `inject: ["cookie:sid"]`},
+		"no inject":         {`, inject: ["param:url"]`, ``},
+		"path with quote":   {`path: "/f?url=x"`, `path: "/f?url=x'"`},
+		"forward to a host": {`forward: "@collector"`, `forward: "@app"`},
+		"collector domain":  {`domain: oast.test`, `domain: "oast test"`},
+		"long delay":        {`inject: ["param:url"]}`, `inject: ["param:url"], callback_delay: 1h}`},
+		"bad callback":      {`inject: ["param:url"]}`, `inject: ["param:url"], callback: tcp}`},
+	} {
+		body := strings.Replace(base, swap[0], swap[1], 1)
+		if body == base {
+			t.Fatalf("%s: pattern not found", name)
+		}
+		os.WriteFile(p, []byte(body), 0o644)
+		if _, err := Load(p); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

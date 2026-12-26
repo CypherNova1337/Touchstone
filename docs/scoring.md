@@ -50,6 +50,17 @@ Hosts are recorded by name rather than address in `reported_names`, so
 stability still works when parallel runs put them on different subnets.
 Queries per find counts DNS queries and HTTP requests together.
 
+## OAST worlds
+
+Graded like origin worlds, by host: a target with role `ssrf` is
+expected, and any other target reported is wrong, named after its role
+(`open-redirect`, `reflect`, `default`). Reporting an open redirect as a
+server-side callback is the classic mistake this catches: the scanner
+followed the redirect and called its own payload.
+
+Collector sessions and polls count as contact with the range for the
+silent-failure check, and toward queries per find.
+
 ## Metrics
 
 | Metric | Definition |

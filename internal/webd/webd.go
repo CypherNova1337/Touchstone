@@ -29,6 +29,7 @@ type Stats struct {
 	Requests   int    `json:"requests"`
 	HTTPS      int    `json:"https"`
 	WithDomain int    `json:"with_target_host_header"`
+	Callbacks  int    `json:"callbacks_made"`
 }
 
 type Server struct {
@@ -41,20 +42,35 @@ type Server struct {
 	mu    sync.Mutex
 	stats Stats
 
+	resolver      string
+	dial          func(ctx context.Context, network, addr string) (net.Conn, error)
+	callbackDelay time.Duration
+	callbacks     int
+	sem           chan struct{}
+	done          chan struct{}
+
 	servers []*http.Server
 	addrs   [2]string
 }
 
 func New(s *scenario.Scenario, h scenario.WebHost) *Server {
 	d, _ := time.ParseDuration(h.Delay)
-	return &Server{
-		cfg:    h,
-		site:   s.World.Site.Name,
-		domain: s.Input.Domain,
-		dyn:    s.World.Site.Dynamic,
-		delay:  d,
-		stats:  Stats{Host: h.Name},
+	cd, _ := time.ParseDuration(h.CallbackDelay)
+	srv := &Server{
+		cfg:           h,
+		site:          s.World.Site.Name,
+		domain:        s.Input.Domain,
+		dyn:           s.World.Site.Dynamic,
+		delay:         d,
+		stats:         Stats{Host: h.Name},
+		callbackDelay: cd,
+		sem:           make(chan struct{}, concurrentCallback),
+		done:          make(chan struct{}),
 	}
+	if trusted := s.TrustedResolvers(); len(trusted) > 0 {
+		srv.resolver = net.JoinHostPort(trusted[0].IP, "53")
+	}
+	return srv
 }
 
 // Start serves plain HTTP on httpAddr and HTTPS on httpsAddr. An empty
@@ -108,6 +124,11 @@ func (s *Server) httpServer() *http.Server {
 func (s *Server) Addrs() (string, string) { return s.addrs[0], s.addrs[1] }
 
 func (s *Server) Stop() {
+	select {
+	case <-s.done:
+	default:
+		close(s.done)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	for _, srv := range s.servers {
@@ -198,6 +219,9 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		host = h
 	}
 
+	if s.handleOAST(w, r) {
+		return
+	}
 	switch s.cfg.Role {
 	case "redirect":
 		http.Redirect(w, r, s.cfg.RedirectTo, http.StatusMovedPermanently)
