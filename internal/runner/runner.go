@@ -33,25 +33,39 @@ type Options struct {
 	Log         io.Writer
 }
 
+// Job identifies one run of a tool on a scenario.
+type Job struct {
+	Run        int    // 1-based repeat number
+	SeedOffset int64  // passed to scenario.LoadWith; the scenario given to Run must match
+	Subnet     string // the run's own subnet in docker mode; empty keeps the scenario's
+}
+
 type Result struct {
-	Tool         string       `json:"tool"`
-	ToolVersion  string       `json:"tool_version"`
-	Reviewed     bool         `json:"maintainer_reviewed"`
-	Scenario     string       `json:"scenario"`
-	Track        string       `json:"track"`
-	Title        string       `json:"title"`
-	Mode         string       `json:"mode"`
-	Command      string       `json:"command"`
-	ExitCode     int          `json:"exit_code"`
-	TimedOut     bool         `json:"timed_out"`
-	Seconds      float64      `json:"seconds"`
-	Silent       string       `json:"silent_failure,omitempty"`
-	Queries      int          `json:"queries"`
-	QueriesPerTP float64      `json:"queries_per_find"`
-	Score        score.Result `json:"score"`
-	DNS          []dnsd.Stats `json:"dns"`
-	Error        string       `json:"error,omitempty"`
-	When         time.Time    `json:"when"`
+	Tool         string         `json:"tool"`
+	ToolVersion  string         `json:"tool_version"`
+	Reviewed     bool           `json:"maintainer_reviewed"`
+	Scenario     string         `json:"scenario"`
+	Track        string         `json:"track"`
+	Title        string         `json:"title"`
+	Run          int            `json:"run"`
+	Seed         int64          `json:"seed"`
+	SeedOffset   int64          `json:"seed_offset"`
+	ScenarioPath string         `json:"scenario_path"`
+	Output       adapter.Output `json:"output"`
+	Dir          string         `json:"-"`
+	Mode         string         `json:"mode"`
+	Command      string         `json:"command"`
+	ExitCode     int            `json:"exit_code"`
+	TimedOut     bool           `json:"timed_out"`
+	Seconds      float64        `json:"seconds"`
+	Silent       string         `json:"silent_failure,omitempty"`
+	Queries      int            `json:"queries"`
+	QueriesPerTP float64        `json:"queries_per_find"`
+	OffTarget    int            `json:"off_target_queries"`
+	Score        score.Result   `json:"score"`
+	DNS          []dnsd.Stats   `json:"dns"`
+	Error        string         `json:"error,omitempty"`
+	When         time.Time      `json:"when"`
 }
 
 const containerTools = "/opt/tools"
@@ -63,8 +77,11 @@ func (o *Options) logf(format string, args ...any) {
 }
 
 // Run scores one tool on one scenario and writes result.json next to the raw output.
-func Run(a *adapter.Adapter, s *scenario.Scenario, o Options) (*Result, error) {
-	dir := filepath.Join(o.OutDir, a.Name, strings.ReplaceAll(s.ID, "/", "_"))
+func Run(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job) (*Result, error) {
+	if j.Run == 0 {
+		j.Run = 1
+	}
+	dir := filepath.Join(o.OutDir, a.Name, strings.ReplaceAll(s.ID, "/", "_"), fmt.Sprintf("run-%d", j.Run))
 	if err := os.RemoveAll(dir); err != nil {
 		return nil, err
 	}
@@ -80,6 +97,7 @@ func Run(a *adapter.Adapter, s *scenario.Scenario, o Options) (*Result, error) {
 	res := &Result{
 		Tool: a.Name, ToolVersion: a.Version, Reviewed: a.Reviewed,
 		Scenario: s.ID, Track: s.Track, Title: s.Title, When: time.Now(),
+		Run: j.Run, Seed: s.Seed, SeedOffset: j.SeedOffset, ScenarioPath: s.Path, Output: a.Output,
 	}
 	var err error
 	if o.Local {
@@ -87,7 +105,7 @@ func Run(a *adapter.Adapter, s *scenario.Scenario, o Options) (*Result, error) {
 		err = runLocal(a, s, o, dir, res)
 	} else {
 		res.Mode = "docker"
-		err = runDocker(a, s, o, dir, res)
+		err = runDocker(a, s, o, j, dir, res)
 	}
 	if err != nil {
 		res.Error = err.Error()
@@ -104,18 +122,10 @@ func finish(a *adapter.Adapter, s *scenario.Scenario, dir string, res *Result) {
 	if res.Error != "" && res.Command == "" {
 		return
 	}
-	src := filepath.Join(dir, "stdout.txt")
-	if a.Output.File != "" {
-		src = filepath.Join(dir, "out", a.Output.File)
-	}
-	var names []string
-	if f, err := os.Open(src); err == nil {
-		names = score.Parse(f, a.Output.Format, a.Output.Field)
-		f.Close()
-	}
-	res.Score = score.Score(s, zone.New(s), names)
+	grade(s, dir, res)
 	for _, st := range res.DNS {
 		res.Queries += st.Queries
+		res.OffTarget += st.OffTarget
 	}
 	if res.Score.TP > 0 {
 		res.QueriesPerTP = float64(res.Queries) / float64(res.Score.TP)
@@ -127,6 +137,41 @@ func finish(a *adapter.Adapter, s *scenario.Scenario, dir string, res *Result) {
 	case res.ExitCode == 0 && res.Score.Reported == 0 && res.Score.Expected > 0:
 		res.Silent = "exited 0 with no results"
 	}
+}
+
+func grade(s *scenario.Scenario, dir string, res *Result) {
+	src := filepath.Join(dir, "stdout.txt")
+	if res.Output.File != "" {
+		src = filepath.Join(dir, "out", res.Output.File)
+	}
+	var names []string
+	if f, err := os.Open(src); err == nil {
+		names = score.Parse(f, res.Output.Format, res.Output.Field)
+		f.Close()
+	}
+	res.Score = score.Score(s, zone.New(s), names)
+	res.QueriesPerTP = 0
+	if res.Score.TP > 0 {
+		res.QueriesPerTP = float64(res.Queries) / float64(res.Score.TP)
+	}
+}
+
+// Rescore grades a finished run again from its saved output, using the
+// scenario as it is on disk now. dir is the folder holding result.json.
+func Rescore(dir string, res *Result) error {
+	if res.ScenarioPath == "" {
+		return fmt.Errorf("%s: result has no scenario path (made before 0.2.0)", dir)
+	}
+	if res.Error != "" && res.Command == "" {
+		return nil
+	}
+	s, err := scenario.LoadWith(res.ScenarioPath, scenario.Options{SeedOffset: res.SeedOffset})
+	if err != nil {
+		return err
+	}
+	grade(s, dir, res)
+	b, _ := json.MarshalIndent(res, "", "  ")
+	return os.WriteFile(filepath.Join(dir, "result.json"), append(b, '\n'), 0o644)
 }
 
 func writeInputs(s *scenario.Scenario, dir string, ipOf func(scenario.Resolver) string) error {
@@ -270,7 +315,7 @@ func randID() string {
 	return hex.EncodeToString(b)
 }
 
-func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, res *Result) error {
+func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir string, res *Result) error {
 	if o.RangeBinary == "" {
 		return errors.New("no linux build of touchstone for the range (use -range-binary)")
 	}
@@ -310,6 +355,7 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, 
 		args = append(args, o.BaseImage, "touchstone", "serve-dns",
 			"-scenario", "/repo/"+filepath.ToSlash(rel), "-resolver", r.Name,
 			"-listen", "0.0.0.0:53", "-stats", "/range/"+r.Name+".json")
+		args = append(args, loadFlags(s, j)...)
 		if _, err := docker(args...); err != nil {
 			return err
 		}
@@ -317,7 +363,9 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, 
 	}
 
 	args := append([]string{"run", "--rm", "--network", netName}, mounts...)
-	args = append(args, o.BaseImage, "touchstone", "selftest", "-inside", "/repo/"+filepath.ToSlash(rel))
+	args = append(args, o.BaseImage, "touchstone", "selftest", "-inside")
+	args = append(args, loadFlags(s, j)...)
+	args = append(args, "/repo/"+filepath.ToSlash(rel))
 	out, err := docker(args...)
 	if err != nil {
 		return fmt.Errorf("scenario self-test failed, tool not scored:\n%s", indent(out+"\n"+err.Error()))
@@ -364,6 +412,17 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, 
 		}
 	}
 	return nil
+}
+
+func loadFlags(s *scenario.Scenario, j Job) []string {
+	var f []string
+	if j.SeedOffset != 0 {
+		f = append(f, "-seed-offset", fmt.Sprint(j.SeedOffset))
+	}
+	if j.Subnet != "" {
+		f = append(f, "-subnet", j.Subnet)
+	}
+	return f
 }
 
 func indent(s string) string {

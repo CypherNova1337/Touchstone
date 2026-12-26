@@ -1,0 +1,75 @@
+name: Touchstone
+description: Score a recon tool against worlds with known answers, and fail the job if it gets worse.
+branding:
+  icon: check-circle
+  color: gray-dark
+
+inputs:
+  adapter:
+    description: Path to your tool's adapter YAML, relative to your repository.
+    required: true
+  tools-dir:
+    description: Folder holding your tool's linux binary (and anything else the adapter calls).
+    required: true
+  scenarios:
+    description: Scenario files or folders. Defaults to every scenario that ships with Touchstone.
+    default: ''
+  track:
+    description: Only run these tracks, comma separated.
+    default: ''
+  repeat:
+    description: Runs per scenario.
+    default: '1'
+  fail-under:
+    description: Thresholds, e.g. "precision=0.95,recall=0.8". Empty means report only.
+    default: ''
+  ref:
+    description: Touchstone version (tag, branch or commit) to use.
+    default: main
+
+outputs:
+  results:
+    description: Folder with result.json files and scorecard.{md,html,json}.
+    value: ${{ steps.run.outputs.results }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+      with:
+        repository: CypherNova1337/touchstone
+        ref: ${{ inputs.ref }}
+        path: .touchstone
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: .touchstone/go.mod
+        cache-dependency-path: .touchstone/go.sum
+    - name: Build touchstone
+      shell: bash
+      run: cd .touchstone && CGO_ENABLED=0 go build -o "$RUNNER_TEMP/touchstone" ./cmd/touchstone
+    - id: run
+      name: Run
+      shell: bash
+      env:
+        TS_ADAPTER: ${{ inputs.adapter }}
+        TS_TOOLS: ${{ inputs.tools-dir }}
+        TS_SCENARIOS: ${{ inputs.scenarios }}
+        TS_TRACK: ${{ inputs.track }}
+        TS_REPEAT: ${{ inputs.repeat }}
+        TS_GATE: ${{ inputs.fail-under }}
+      run: |
+        out="$RUNNER_TEMP/touchstone-results"
+        echo "results=$out" >> "$GITHUB_OUTPUT"
+        args=(run -q -tool "$TS_ADAPTER" -tools-dir "$TS_TOOLS" -repeat "$TS_REPEAT" -out "$out"
+              -scenario "${TS_SCENARIOS:-.touchstone/scenarios}")
+        [ -n "$TS_TRACK" ] && args+=(-track "$TS_TRACK")
+        [ -n "$TS_GATE" ] && args+=(-fail-under "$TS_GATE")
+        status=0
+        "$RUNNER_TEMP/touchstone" "${args[@]}" || status=$?
+        cat "$out/scorecard.md" >> "$GITHUB_STEP_SUMMARY" || true
+        exit $status
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: touchstone-results
+        path: ${{ steps.run.outputs.results }}

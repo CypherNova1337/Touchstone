@@ -84,9 +84,17 @@ func (r Resolver) Honest() bool {
 
 var randToken = regexp.MustCompile(`\{r([0-9])\}`)
 
+// Options change a scenario as it loads.
+type Options struct {
+	SeedOffset int64  // added to the scenario's seed: new labels, same world shape
+	Subnet     string // move every resolver into this subnet, keeping host numbers
+}
+
 // Load reads a scenario and replaces {r0}..{r9} in it and in its wordlist
 // with labels derived from the seed, so answers can't be hard-coded.
-func Load(path string) (*Scenario, error) {
+func Load(path string) (*Scenario, error) { return LoadWith(path, Options{}) }
+
+func LoadWith(path string, opt Options) (*Scenario, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -97,7 +105,7 @@ func Load(path string) (*Scenario, error) {
 	if err := yaml.Unmarshal(raw, &probe); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	labels := seedLabels(probe.Seed)
+	labels := seedLabels(probe.Seed + opt.SeedOffset)
 	text := randToken.ReplaceAllStringFunc(string(raw), func(m string) string {
 		return labels[m[2]-'0']
 	})
@@ -109,6 +117,7 @@ func Load(path string) (*Scenario, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	s.Path = path
+	s.Seed += opt.SeedOffset
 
 	if s.Input.Wordlist != "" {
 		wl := s.Input.Wordlist
@@ -131,7 +140,37 @@ func Load(path string) (*Scenario, error) {
 	if err := s.validate(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
+	if opt.Subnet != "" {
+		if err := s.remap(opt.Subnet); err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+	}
 	return s, nil
+}
+
+// remap moves every resolver into another subnet of the same size, so
+// several runs can share a Docker host without their networks overlapping.
+func (s *Scenario) remap(to string) error {
+	_, from, _ := net.ParseCIDR(s.Subnet)
+	_, dst, err := net.ParseCIDR(to)
+	if err != nil {
+		return fmt.Errorf("subnet %q: %w", to, err)
+	}
+	fo, _ := from.Mask.Size()
+	do, _ := dst.Mask.Size()
+	if fo != do || from.IP.To4() == nil || dst.IP.To4() == nil {
+		return fmt.Errorf("can only move %s into an IPv4 subnet of the same size, not %s", s.Subnet, to)
+	}
+	for i := range s.World.Resolvers {
+		ip := net.ParseIP(s.World.Resolvers[i].IP).To4()
+		out := make(net.IP, 4)
+		for b := 0; b < 4; b++ {
+			out[b] = dst.IP[b] | (ip[b] &^ from.Mask[b])
+		}
+		s.World.Resolvers[i].IP = out.String()
+	}
+	s.Subnet = dst.String()
+	return nil
 }
 
 // RepoRoot walks up from the scenario to the folder holding lists/,

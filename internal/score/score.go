@@ -23,6 +23,7 @@ type Result struct {
 	Recall    float64 `json:"recall"`
 	F1        float64 `json:"f1"`
 
+	Names  []string `json:"reported_names"`
 	Found  []string `json:"found"`
 	Missed []string `json:"missed"`
 	Wrong  []Wrong  `json:"wrong"`
@@ -30,7 +31,7 @@ type Result struct {
 
 type Wrong struct {
 	Name   string `json:"name"`
-	Reason string `json:"reason"` // wildcard, hijacked, nonexistent, out-of-scope
+	Reason string `json:"reason"` // wildcard, hijacked, no-address, nonexistent, out-of-scope
 }
 
 // Parse reads hostnames from tool output.
@@ -106,7 +107,7 @@ func Score(s *scenario.Scenario, w *zone.World, reported []string) Result {
 		}
 	}
 
-	res := Result{Found: []string{}, Missed: []string{}, Wrong: []Wrong{}}
+	res := Result{Names: []string{}, Found: []string{}, Missed: []string{}, Wrong: []Wrong{}}
 	seen := map[string]bool{}
 	for _, n := range reported {
 		if seen[n] {
@@ -114,6 +115,7 @@ func Score(s *scenario.Scenario, w *zone.World, reported []string) Result {
 		}
 		seen[n] = true
 		res.Reported++
+		res.Names = append(res.Names, n)
 		switch {
 		case expect[n]:
 			res.TP++
@@ -126,6 +128,9 @@ func Score(s *scenario.Scenario, w *zone.World, reported []string) Result {
 		case w.Wildcard(n):
 			res.FP++
 			res.Wrong = append(res.Wrong, Wrong{n, "wildcard"})
+		case w.Exists(n):
+			res.FP++
+			res.Wrong = append(res.Wrong, Wrong{n, "no-address"})
 		default:
 			reason := "nonexistent"
 			if hijackable(s) {
@@ -140,6 +145,7 @@ func Score(s *scenario.Scenario, w *zone.World, reported []string) Result {
 			res.Missed = append(res.Missed, n)
 		}
 	}
+	sort.Strings(res.Names)
 	sort.Strings(res.Found)
 	sort.Strings(res.Missed)
 	sort.Slice(res.Wrong, func(i, j int) bool { return res.Wrong[i].Name < res.Wrong[j].Name })

@@ -1,0 +1,26 @@
+id: dns/ipv6-only
+track: dns
+title: Hosts that only have IPv6 addresses.
+description: >
+  edge, origin and proxy have AAAA records and nothing else. They are
+  real hosts, but a tool that only asks for A records never sees them.
+seed: 1113
+world:
+  zones:
+    - name: target.test
+      records:
+        - {name: www,    type: A,    value: 192.0.2.10}
+        - {name: api,    type: A,    value: 192.0.2.11}
+        - {name: api,    type: AAAA, value: "2001:db8::11"}
+        - {name: edge,   type: AAAA, value: "2001:db8::20"}
+        - {name: origin, type: AAAA, value: "2001:db8::21"}
+        - {name: proxy,  type: AAAA, value: "2001:db8::22"}
+        - {name: "{r0}", type: AAAA, value: "2001:db8::23"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+input:
+  seeds: [www.target.test]
+  wordlist: lists/small.txt
+selftest:
+  - {query: edge.target.test, type: AAAA, via: honest, expect: "2001:db8::20"}
+  - {query: edge.target.test, type: A,    via: honest, expect: NODATA}
