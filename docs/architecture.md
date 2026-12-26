@@ -46,8 +46,9 @@ flowchart LR
    wordlist become labels derived from `seed + seed-offset`, and the
    resolver addresses move into the run's subnet if one was assigned.
 2. **Network.** `docker network create --internal` with the scenario's
-   subnet. The runner reads the network back and refuses to continue if
-   it isn't internal.
+   subnet, and with Docker told not to give the host an address on it.
+   The runner reads the network back and refuses to continue if it isn't
+   internal or if the host has an address in that subnet.
 3. **Resolvers and hosts.** One container per resolver
    (`touchstone serve-dns`) and one per listening web host
    (`touchstone serve-web`), each from a read-only mount of the binary,
@@ -58,9 +59,10 @@ flowchart LR
    carry a private EDNS option so the resolvers leave them out of their
    counts. A failing probe stops the run; the tool is never scored on a
    broken world.
-5. **Tool.** The adapter's command runs in its own container with the
-   inputs mounted read-only, `/out` writable, 2 CPUs, 2 GB of memory and
-   the adapter's timeout. Its resolver is set to the trusted one, so a
+5. **Tool.** The adapter's command runs in its own container as `nobody`,
+   with no capabilities, a read-only filesystem, the inputs mounted
+   read-only, `/out` and a small `/tmp` writable, 2 CPUs, 2 GB of memory,
+   512 processes and the adapter's timeout. Its resolver is set to the trusted one, so a
    tool that ignores `-r` still can't escape the world.
 6. **Collect.** Resolvers get SIGTERM and write their query statistics.
    Everything is removed, including the network.

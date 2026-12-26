@@ -69,7 +69,7 @@ func (s *Server) Start(httpAddr, httpsAddr string) error {
 			return err
 		}
 		s.addrs[0] = ln.Addr().String()
-		srv := &http.Server{Handler: http.HandlerFunc(s.handle), ReadHeaderTimeout: 10 * time.Second}
+		srv := s.httpServer()
 		s.servers = append(s.servers, srv)
 		go srv.Serve(ln)
 	}
@@ -83,15 +83,25 @@ func (s *Server) Start(httpAddr, httpsAddr string) error {
 			return err
 		}
 		s.addrs[1] = ln.Addr().String()
-		srv := &http.Server{
-			Handler:           http.HandlerFunc(s.handle),
-			ReadHeaderTimeout: 10 * time.Second,
-			TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}},
-		}
+		srv := s.httpServer()
+		srv.TLSConfig = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
 		s.servers = append(s.servers, srv)
 		go srv.ServeTLS(ln, "", "")
 	}
 	return nil
+}
+
+// httpServer bounds every connection, so a hostile tool can't hold the
+// range's servers open or feed them endless headers.
+func (s *Server) httpServer() *http.Server {
+	return &http.Server{
+		Handler:           http.HandlerFunc(s.handle),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      s.delay + 30*time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
 }
 
 // Addrs returns the HTTP and HTTPS listen addresses ("" if not listening).

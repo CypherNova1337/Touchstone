@@ -18,7 +18,8 @@ go install github.com/hakluke/hakoriginfinder@837a771381f2
 
 if [ ! -x "$BIN/massdns" ]; then
   tmp=$(mktemp -d)
-  git clone --quiet --depth 1 --branch v1.1.0 https://github.com/blechschmidt/massdns "$tmp/massdns"
+  git clone --quiet https://github.com/blechschmidt/massdns "$tmp/massdns"
+  git -C "$tmp/massdns" checkout --quiet ca8114164361f6a296399d8160bb07d55bdc4843  # v1.1.0
   make -C "$tmp/massdns" LDFLAGS=-static >/dev/null
   cp "$tmp/massdns/bin/massdns" "$BIN/massdns"
   rm -rf "$tmp"
@@ -33,8 +34,8 @@ if [ ! -f "$BIN/voidorigin.py" ]; then
   cp "$tmp/vo/voidorigin.py" "$BIN/voidorigin.py"
   rm -rf "$tmp"
 fi
-python3 -m pip install --quiet --target "$BIN/pylib" --upgrade \
+python3 -m pip install --quiet --target "$BIN/pylib" --upgrade --require-hashes --no-deps \
   --python-version 3.12 --implementation cp --only-binary=:all: --platform manylinux2014_x86_64 \
-  dnspython==2.7.0 requests==2.32.3 urllib3==2.2.3 ipwhois==1.3.0
+  -r scripts/voidorigin-requirements.txt
 
 ls -1 "$BIN"

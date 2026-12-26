@@ -76,3 +76,32 @@ func TestTrustedFallsBackToHonest(t *testing.T) {
 		t.Fatalf("%+v", tr)
 	}
 }
+
+func TestValidationRejectsHostileScenarios(t *testing.T) {
+	cases := map[string][2]string{
+		"shell in domain":       {"input:\n  wordlist: lists/w.txt\n", "input:\n  domain: \"x.test;touch /tmp/pwned\"\n  wordlist: lists/w.txt\n"},
+		"traversal in id":       {"id: t/sample", "id: \"..\""},
+		"traversal in resolver": {"{name: honest, ip: 10.77.0.2}", "{name: \"../../etc\", ip: 10.77.0.2}"},
+		"wordlist outside repo": {"wordlist: lists/w.txt", "wordlist: ../../../../etc/passwd"},
+		"absolute wordlist":     {"wordlist: lists/w.txt", "wordlist: /etc/passwd"},
+		"gateway address":       {"ip: 10.77.0.2}", "ip: 10.77.0.1}"},
+		"duplicate address":     {"ip: 10.77.0.9,", "ip: 10.77.0.2,"},
+		"bad record name":       {`{name: "{r0}", type: A`, `{name: "a b", type: A`},
+		"A record not an IP":    {"value: 192.0.2.1}", "value: \"$(id)\"}"},
+		"newline in seed":       {"input:\n", "input:\n  seeds: [\"a.target.test\\nevil.example\"]\n"},
+	}
+	for name, c := range cases {
+		dir := t.TempDir()
+		os.MkdirAll(filepath.Join(dir, "lists"), 0o755)
+		os.WriteFile(filepath.Join(dir, "lists", "w.txt"), []byte("www\n"), 0o644)
+		body := strings.Replace(sample, c[0], c[1], 1)
+		if body == sample {
+			t.Fatalf("%s: test pattern %q not found", name, c[0])
+		}
+		p := filepath.Join(dir, "s.yaml")
+		os.WriteFile(p, []byte(body), 0o644)
+		if _, err := Load(p); err == nil {
+			t.Errorf("%s: scenario was accepted", name)
+		}
+	}
+}
