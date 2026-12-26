@@ -54,9 +54,16 @@ func New(s *scenario.Scenario) *World {
 		zz := &zone{apex: z.Name, nodes: map[string][]RR{}, exist: map[string]bool{z.Name: true}}
 		for _, r := range z.Records {
 			owner := scenario.Abs(r.Name, z.Name)
-			vals := r.Values
+			vals := append([]string(nil), r.Values...)
 			if r.Value != "" {
 				vals = append([]string{r.Value}, vals...)
+			}
+			for i, v := range vals {
+				if strings.HasPrefix(v, "@") {
+					if h, ok := s.Host(v[1:]); ok {
+						vals[i] = h.IP
+					}
+				}
 			}
 			if r.Type == "CNAME" {
 				for i, v := range vals {

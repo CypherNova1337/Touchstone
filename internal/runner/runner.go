@@ -21,6 +21,8 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 	"github.com/CypherNova1337/touchstone/internal/score"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
+	"github.com/CypherNova1337/touchstone/internal/webd"
+	"github.com/CypherNova1337/touchstone/internal/world"
 	"github.com/CypherNova1337/touchstone/internal/zone"
 )
 
@@ -64,6 +66,8 @@ type Result struct {
 	OffTarget    int            `json:"off_target_queries"`
 	Score        score.Result   `json:"score"`
 	DNS          []dnsd.Stats   `json:"dns"`
+	Web          []webd.Stats   `json:"web,omitempty"`
+	Requests     int            `json:"http_requests"`
 	Error        string         `json:"error,omitempty"`
 	When         time.Time      `json:"when"`
 }
@@ -127,13 +131,16 @@ func finish(a *adapter.Adapter, s *scenario.Scenario, dir string, res *Result) {
 		res.Queries += st.Queries
 		res.OffTarget += st.OffTarget
 	}
+	for _, st := range res.Web {
+		res.Requests += st.Requests
+	}
 	if res.Score.TP > 0 {
-		res.QueriesPerTP = float64(res.Queries) / float64(res.Score.TP)
+		res.QueriesPerTP = float64(res.Queries+res.Requests) / float64(res.Score.TP)
 	}
 	switch {
 	case res.Error != "":
-	case res.Queries == 0:
-		res.Silent = "never queried the range"
+	case res.Queries+res.Requests == 0:
+		res.Silent = "never contacted the range"
 	case res.ExitCode == 0 && res.Score.Reported == 0 && res.Score.Expected > 0:
 		res.Silent = "exited 0 with no results"
 	}
@@ -152,7 +159,7 @@ func grade(s *scenario.Scenario, dir string, res *Result) {
 	res.Score = score.Score(s, zone.New(s), names)
 	res.QueriesPerTP = 0
 	if res.Score.TP > 0 {
-		res.QueriesPerTP = float64(res.Queries) / float64(res.Score.TP)
+		res.QueriesPerTP = float64(res.Queries+res.Requests) / float64(res.Score.TP)
 	}
 }
 
@@ -174,20 +181,25 @@ func Rescore(dir string, res *Result) error {
 	return os.WriteFile(filepath.Join(dir, "result.json"), append(b, '\n'), 0o644)
 }
 
-func writeInputs(s *scenario.Scenario, dir string, ipOf func(scenario.Resolver) string) error {
+func writeInputs(s *scenario.Scenario, dir string, ipOf func(string) string) error {
 	join := func(rs []scenario.Resolver) string {
 		var b strings.Builder
 		for _, r := range rs {
-			b.WriteString(ipOf(r) + "\n")
+			b.WriteString(ipOf(r.IP) + "\n")
 		}
 		return b.String()
 	}
+	var cands strings.Builder
+	for _, h := range s.CandidateHosts() {
+		cands.WriteString(ipOf(h.IP) + "\n")
+	}
 	files := map[string]string{
-		"seeds.txt":     strings.Join(s.Input.Seeds, "\n") + "\n",
-		"wordlist.txt":  strings.Join(s.Wordlist, "\n") + "\n",
-		"resolvers.txt": join(s.InputResolvers()),
-		"trusted.txt":   join(s.TrustedResolvers()),
-		"domain.txt":    s.Input.Domain + "\n",
+		"seeds.txt":      strings.Join(s.Input.Seeds, "\n") + "\n",
+		"wordlist.txt":   strings.Join(s.Wordlist, "\n") + "\n",
+		"resolvers.txt":  join(s.InputResolvers()),
+		"trusted.txt":    join(s.TrustedResolvers()),
+		"domain.txt":     s.Input.Domain + "\n",
+		"candidates.txt": cands.String(),
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, "in", name), []byte(body), 0o644); err != nil {
@@ -199,15 +211,17 @@ func writeInputs(s *scenario.Scenario, dir string, ipOf func(scenario.Resolver) 
 
 func vars(s *scenario.Scenario, in, out, tools, firstResolver string) map[string]string {
 	return map[string]string{
-		"seeds":     in + "/seeds.txt",
-		"wordlist":  in + "/wordlist.txt",
-		"resolvers": in + "/resolvers.txt",
-		"trusted":   in + "/trusted.txt",
-		"domain":    s.Input.Domain,
-		"resolver":  firstResolver,
-		"out":       out,
-		"in":        in,
-		"tools":     tools,
+		"seeds":      in + "/seeds.txt",
+		"wordlist":   in + "/wordlist.txt",
+		"resolvers":  in + "/resolvers.txt",
+		"trusted":    in + "/trusted.txt",
+		"domain":     s.Input.Domain,
+		"resolver":   firstResolver,
+		"out":        out,
+		"in":         in,
+		"tools":      tools,
+		"candidates": in + "/candidates.txt",
+		"url":        "https://" + s.Input.Domain + "/",
 	}
 }
 
@@ -223,25 +237,19 @@ func LocalIP(ip string) string {
 }
 
 func runLocal(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, res *Result) error {
-	world := zone.New(s)
-	servers := map[string]*dnsd.Server{}
-	defer func() {
-		for _, srv := range servers {
-			srv.Stop()
-		}
-	}()
-	for _, r := range s.World.Resolvers {
-		srv := dnsd.New(s, r, world)
-		if err := srv.Start(LocalIP(r.IP) + ":53"); err != nil {
-			return fmt.Errorf("resolver %s: %w (local mode binds port 53 and needs root or CAP_NET_BIND_SERVICE)", r.Name, err)
-		}
-		servers[r.Name] = srv
+	if len(s.World.Hosts) > 0 {
+		return errors.New("worlds with web hosts need docker mode: their tools resolve the target through the world's own DNS")
 	}
-	results, ok := selftest.Run(s, func(n string) string { return servers[n].Addr() })
+	running, err := world.Start(s, func(ip string, port int) string { return net.JoinHostPort(LocalIP(ip), fmt.Sprint(port)) })
+	if err != nil {
+		return fmt.Errorf("%w (local mode binds port 53 and needs root or CAP_NET_BIND_SERVICE)", err)
+	}
+	defer running.Stop()
+	results, ok := selftest.Run(s, running.Addr)
 	if !ok {
 		return selftestError(results)
 	}
-	if err := writeInputs(s, dir, func(r scenario.Resolver) string { return LocalIP(r.IP) }); err != nil {
+	if err := writeInputs(s, dir, LocalIP); err != nil {
 		return err
 	}
 	first := LocalIP(s.TrustedResolvers()[0].IP)
@@ -260,7 +268,7 @@ func runLocal(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, r
 	runCmd(ctx, cmd, dir, res)
 
 	for _, r := range s.World.Resolvers {
-		res.DNS = append(res.DNS, servers[r.Name].Stats())
+		res.DNS = append(res.DNS, running.DNS[r.Name].Stats())
 	}
 	return nil
 }
@@ -361,6 +369,20 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 		}
 		containers = append(containers, name)
 	}
+	for _, h := range s.World.Hosts {
+		if h.Role == "dead" {
+			continue
+		}
+		name := netName + "-" + h.Name
+		args := append([]string{"run", "-d", "--name", name, "--network", netName, "--ip", h.IP}, mounts...)
+		args = append(args, o.BaseImage, "touchstone", "serve-web",
+			"-scenario", "/repo/"+filepath.ToSlash(rel), "-host", h.Name, "-stats", "/range/web-"+h.Name+".json")
+		args = append(args, loadFlags(s, j)...)
+		if _, err := docker(args...); err != nil {
+			return err
+		}
+		containers = append(containers, name)
+	}
 
 	args := append([]string{"run", "--rm", "--network", netName}, mounts...)
 	args = append(args, o.BaseImage, "touchstone", "selftest", "-inside")
@@ -371,7 +393,7 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 		return fmt.Errorf("scenario self-test failed, tool not scored:\n%s", indent(out+"\n"+err.Error()))
 	}
 
-	if err := writeInputs(s, dir, func(r scenario.Resolver) string { return r.IP }); err != nil {
+	if err := writeInputs(s, dir, func(ip string) string { return ip }); err != nil {
 		return err
 	}
 	first := s.TrustedResolvers()[0].IP
@@ -409,6 +431,16 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 		var st dnsd.Stats
 		if b, err := os.ReadFile(filepath.Join(dir, "range", r.Name+".json")); err == nil && json.Unmarshal(b, &st) == nil {
 			res.DNS = append(res.DNS, st)
+		}
+	}
+	for _, h := range s.World.Hosts {
+		if h.Role == "dead" {
+			continue
+		}
+		docker("stop", "-t", "5", netName+"-"+h.Name)
+		var st webd.Stats
+		if b, err := os.ReadFile(filepath.Join(dir, "range", "web-"+h.Name+".json")); err == nil && json.Unmarshal(b, &st) == nil {
+			res.Web = append(res.Web, st)
 		}
 	}
 	return nil

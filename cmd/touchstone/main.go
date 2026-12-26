@@ -11,7 +11,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 const usage = `touchstone %s: score recon tools against worlds with known answers
 
@@ -47,6 +47,7 @@ func main() {
 		"truth":     cmdTruth,
 		"serve":     cmdServe,
 		"serve-dns": cmdServeDNS,
+		"serve-web": cmdServeWeb,
 	}
 	name := os.Args[1]
 	switch name {

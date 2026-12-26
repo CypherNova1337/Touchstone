@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
+	"net"
 	"net/url"
 	"sort"
 	"strings"
@@ -84,6 +85,9 @@ func Normalize(s string) string {
 
 // Score grades names reported by a tool against the scenario's world.
 func Score(s *scenario.Scenario, w *zone.World, reported []string) Result {
+	if len(s.World.Hosts) > 0 {
+		return scoreOrigins(s, reported)
+	}
 	domain := s.Input.Domain
 	inScope := func(n string) bool { return n == domain || strings.HasSuffix(n, "."+domain) }
 
@@ -171,4 +175,91 @@ func hijackable(s *scenario.Scenario) bool {
 		}
 	}
 	return false
+}
+
+// scoreOrigins grades reported addresses in a world with web hosts. A
+// wrong answer is named after what the host really is, so the scorecard
+// says which kind of decoy fooled the tool.
+func scoreOrigins(s *scenario.Scenario, reported []string) Result {
+	byIP := map[string]scenario.WebHost{}
+	for _, h := range s.World.Hosts {
+		byIP[h.IP] = h
+	}
+	candidate := map[string]bool{}
+	for _, h := range s.CandidateHosts() {
+		candidate[h.IP] = true
+	}
+	expect := map[string]bool{}
+	for _, h := range s.OriginHosts() {
+		if candidate[h.IP] {
+			expect[h.IP] = true
+		}
+	}
+
+	res := Result{Names: []string{}, Found: []string{}, Missed: []string{}, Wrong: []Wrong{}}
+	seen := map[string]bool{}
+	for _, n := range reported {
+		if seen[n] {
+			continue
+		}
+		seen[n] = true
+		res.Reported++
+		h, known := byIP[n]
+		// Record hosts by name: parallel runs move them to other addresses,
+		// and stability compares runs by what they reported.
+		if known {
+			res.Names = append(res.Names, "host:"+h.Name)
+		} else {
+			res.Names = append(res.Names, n)
+		}
+		switch {
+		case expect[n]:
+			res.TP++
+			res.Found = append(res.Found, n)
+		case net.ParseIP(n) == nil:
+			res.Neutral++ // a hostname, not an answer to "which address is the origin"
+		case !known || !candidate[n] && h.Role != "front":
+			res.FP++
+			res.Wrong = append(res.Wrong, Wrong{n, "out-of-scope"})
+		default:
+			res.FP++
+			res.Wrong = append(res.Wrong, Wrong{n, decoyReason(s, h)})
+		}
+	}
+	for ip := range expect {
+		if !seen[ip] {
+			res.Missed = append(res.Missed, ip)
+		}
+	}
+	sort.Strings(res.Names)
+	sort.Strings(res.Found)
+	sort.Strings(res.Missed)
+	sort.Slice(res.Wrong, func(i, j int) bool { return res.Wrong[i].Name < res.Wrong[j].Name })
+	res.Expected = len(expect)
+	res.FN = len(res.Missed)
+	if res.TP+res.FP > 0 {
+		res.Precision = float64(res.TP) / float64(res.TP+res.FP)
+	}
+	if res.Expected > 0 {
+		res.Recall = float64(res.TP) / float64(res.Expected)
+	}
+	if res.Precision+res.Recall > 0 {
+		res.F1 = 2 * res.Precision * res.Recall / (res.Precision + res.Recall)
+	}
+	return res
+}
+
+func decoyReason(s *scenario.Scenario, h scenario.WebHost) string {
+	for _, c := range h.Cert {
+		c = scenario.Canon(c)
+		if c == s.Input.Domain || strings.HasPrefix(c, "*.") && strings.HasSuffix(s.Input.Domain, c[1:]) {
+			if h.Role != "front" && h.Role != "origin" {
+				return "shared-cert"
+			}
+		}
+	}
+	if h.Delay != "" && h.Role != "origin" {
+		return "tarpit"
+	}
+	return h.Role
 }

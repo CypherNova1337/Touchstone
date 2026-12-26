@@ -32,6 +32,24 @@ scheme, port, path or leading `*.` stripped. Duplicates count once.
 The expected set is `truth.expect` if the scenario gives one, otherwise
 every real name under the domain except the seeds.
 
+## Origin worlds
+
+Every reported address is looked up among the world's hosts:
+
+| Grade | When |
+|---|---|
+| **found** | an origin that was among the candidates |
+| **neutral** | not an address at all (a hostname the tool echoed back) |
+| **wrong: lookalike, unrelated, redirect, default, closed, dead** | the host's role |
+| **wrong: shared-cert** | a non-origin carrying a certificate for the domain |
+| **wrong: tarpit** | a non-origin that answers slowly |
+| **wrong: front** | the CDN front itself |
+| **wrong: out-of-scope** | an address that wasn't a candidate |
+
+Hosts are recorded by name rather than address in `reported_names`, so
+stability still works when parallel runs put them on different subnets.
+Queries per find counts DNS queries and HTTP requests together.
+
 ## Metrics
 
 | Metric | Definition |

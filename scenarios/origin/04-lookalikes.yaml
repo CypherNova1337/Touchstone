@@ -1,0 +1,27 @@
+id: origin/lookalikes
+track: origin
+title: Four other shops on the same e-commerce platform.
+description: >
+  Same template, same markup, different names and products. A loose
+  similarity threshold calls all of them a match.
+seed: 2104
+world:
+  site: {name: Summit Outfitters}
+  zones:
+    - name: target.test
+      records:
+        - {name: www, type: A, value: "@edge"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: edge,   ip: 10.77.0.10, role: front}
+    - {name: origin, ip: 10.77.0.51, role: origin}
+    - {name: shop1,  ip: 10.77.0.52, role: lookalike, site: Canyon Goods}
+    - {name: shop2,  ip: 10.77.0.53, role: lookalike, site: Meadow & Co}
+    - {name: shop3,  ip: 10.77.0.54, role: lookalike, site: Nordic Trail}
+    - {name: shop4,  ip: 10.77.0.55, role: lookalike, site: Urban Field}
+input:
+  domain: www.target.test
+selftest:
+  - {url: "https://www.target.test/", via: shop1, status: 200, contains: Canyon Goods, missing: Summit Outfitters}
+  - {url: "https://www.target.test/", via: origin, status: 200, contains: Summit Outfitters}

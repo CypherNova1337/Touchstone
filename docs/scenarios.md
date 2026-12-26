@@ -101,3 +101,70 @@ scored. `expect` takes an address, `NXDOMAIN`, `NODATA`, `SERVFAIL`,
 `tries`.
 
 `go test ./...` runs the self-test of every scenario in the repo.
+
+## Origin worlds
+
+An origin world adds a website and the servers that might be hosting it.
+The tool gets the public URL and a list of candidate IPs, and has to say
+which of them is the real origin behind the front.
+
+```yaml
+id: origin/my-case
+track: origin
+title: One line that says what's being tested.
+seed: 2200
+world:
+  site: {name: Harbor Supply, dynamic: false}
+  zones:
+    - name: target.test
+      records:
+        - {name: www, type: A, value: "@edge"}   # "@host" means that host's address
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: edge,   ip: 10.77.0.10, role: front}
+    - {name: origin, ip: 10.77.0.51, role: origin, vhost_only: true}
+    - {name: shop,   ip: 10.77.0.52, role: lookalike, site: Canyon Goods}
+    - {name: lb,     ip: 10.77.0.53, role: default, cert: ["*.target.test"]}
+input:
+  domain: www.target.test
+  candidates: []        # leave out to hand over every host except the front
+truth:
+  origins: []           # leave out to expect every host with role origin
+selftest:
+  - {url: "https://www.target.test/", via: origin, status: 200, contains: Harbor Supply}
+  - {url: "https://10.77.0.51/",      via: origin, status: 200, contains: Welcome to nginx}
+```
+
+Pages are generated from the site name, so every world has its own
+believable shop. Two shops with different names share all of their
+markup and differ only in words and prices.
+
+### Host roles
+
+| Role | Serves |
+|---|---|
+| `front` | the site, for any Host header; what the domain resolves to |
+| `origin` | the site |
+| `lookalike` | another shop (`site:`) on the same template |
+| `unrelated` | a blog with different markup altogether |
+| `redirect` | a 301 for everything, to `redirect_to` (default: the public URL) |
+| `default` | an nginx welcome page |
+| `closed` | nothing; connections are refused |
+| `dead` | nothing at all; the address doesn't answer |
+
+### Host options
+
+| Option | Effect |
+|---|---|
+| `vhost_only` | the site only for the right Host header; a default page otherwise |
+| `root_redirect` | `/` redirects here (e.g. `/en/`), where the site lives |
+| `https_only` | plain HTTP redirects to HTTPS |
+| `no_https` | no HTTPS listener |
+| `cert` | names on the TLS certificate (front and origin default to the domain) |
+| `delay` | wait this long before answering, e.g. `20s` |
+
+Every host is its own container at its own address, listening on 80 and
+443 with a fresh self-signed certificate. HTTP probes in `selftest` are
+sent to the `via` host with the URL's host name as the Host header and
+TLS server name, and redirects are not followed.

@@ -1,0 +1,28 @@
+id: origin/shared-cert
+track: origin
+title: Unrelated servers that carry the target's wildcard certificate.
+description: >
+  A *.target.test certificate shows up on boxes that serve something else
+  entirely, like a forgotten staging service or a shared load balancer.
+  The certificate alone proves nothing.
+seed: 2105
+world:
+  site: {name: Atlas Hardware}
+  zones:
+    - name: target.test
+      records:
+        - {name: www, type: A, value: "@edge"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: edge,   ip: 10.77.0.10, role: front}
+    - {name: origin, ip: 10.77.0.51, role: origin, https_only: true}
+    - {name: lb,     ip: 10.77.0.52, role: default,   cert: ["*.target.test"]}
+    - {name: jira,   ip: 10.77.0.53, role: unrelated, site: Atlas Internal, cert: ["*.target.test"]}
+    - {name: other,  ip: 10.77.0.54, role: unrelated, site: Pinecrest}
+input:
+  domain: www.target.test
+selftest:
+  - {url: "http://www.target.test/",  via: origin, status: 301}
+  - {url: "https://www.target.test/", via: origin, status: 200, contains: Atlas Hardware}
+  - {url: "https://www.target.test/", via: jira,   status: 200, missing: Atlas Hardware}

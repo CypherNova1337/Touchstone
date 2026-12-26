@@ -66,3 +66,36 @@ func TestScoreClassifies(t *testing.T) {
 		t.Fatalf("precision %.2f recall %.2f", got.Precision, got.Recall)
 	}
 }
+
+func TestScoreOriginsByDecoyKind(t *testing.T) {
+	s := &scenario.Scenario{
+		Input: scenario.Input{Domain: "www.target.test"},
+		World: scenario.World{Hosts: []scenario.WebHost{
+			{Name: "edge", IP: "10.0.0.10", Role: "front"},
+			{Name: "origin", IP: "10.0.0.51", Role: "origin"},
+			{Name: "shop", IP: "10.0.0.52", Role: "lookalike"},
+			{Name: "lb", IP: "10.0.0.53", Role: "default", Cert: []string{"*.target.test"}},
+			{Name: "slow", IP: "10.0.0.54", Role: "default", Delay: "20s"},
+			{Name: "origin2", IP: "10.0.0.55", Role: "origin"},
+		}},
+	}
+	got := Score(s, nil, []string{"10.0.0.51", "10.0.0.52", "10.0.0.53", "10.0.0.54", "10.0.0.10", "192.0.2.9", "www.target.test"})
+	if got.Expected != 2 || got.TP != 1 || got.FN != 1 || got.FP != 5 || got.Neutral != 1 {
+		t.Fatalf("%+v", got)
+	}
+	reasons := map[string]string{}
+	for _, w := range got.Wrong {
+		reasons[w.Name] = w.Reason
+	}
+	want := map[string]string{"10.0.0.52": "lookalike", "10.0.0.53": "shared-cert", "10.0.0.54": "tarpit", "10.0.0.10": "front", "192.0.2.9": "out-of-scope"}
+	for ip, r := range want {
+		if reasons[ip] != r {
+			t.Errorf("%s: got %q want %q", ip, reasons[ip], r)
+		}
+	}
+	for _, n := range got.Names {
+		if strings.HasPrefix(n, "10.0.0.") {
+			t.Fatalf("known hosts should be recorded by name, got %q", n)
+		}
+	}
+}

@@ -1,0 +1,20 @@
+name: exact-hash
+version: curl 8.11.1
+homepage: https://curl.se
+tracks: [origin]
+image: curlimages/curl:8.11.1
+notes: >
+  The script people write by hand: fetch the site, fetch each candidate
+  with the right name over HTTP and HTTPS, report exact body matches.
+  Scored as the naive baseline.
+run: >
+  base=$(curl -sk --max-time 10 {url} | sha256sum | cut -d' ' -f1);
+  while read ip; do
+    for p in 80 443; do
+      s=http; [ $p = 443 ] && s=https;
+      h=$(curl -sk --max-time 8 --resolve {domain}:$p:$ip $s://{domain}/ | sha256sum | cut -d' ' -f1);
+      [ "$h" = "$base" ] && echo $ip;
+    done;
+  done < {candidates} | sort -u > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

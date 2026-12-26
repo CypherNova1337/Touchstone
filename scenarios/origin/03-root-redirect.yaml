@@ -1,0 +1,26 @@
+id: origin/root-redirect
+track: origin
+title: The site lives at /en/, and both front and origin redirect there.
+description: >
+  Comparing the redirect on / with the front's final page says "no
+  match". The tool has to follow the origin's own redirect, or compare
+  where both redirects point.
+seed: 2103
+world:
+  site: {name: Linen House}
+  zones:
+    - name: target.test
+      records:
+        - {name: www, type: A, value: "@edge"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: edge,   ip: 10.77.0.10, role: front,  root_redirect: /en/}
+    - {name: origin, ip: 10.77.0.51, role: origin, root_redirect: /en/}
+    - {name: blog,   ip: 10.77.0.52, role: unrelated, site: Field Notes}
+    - {name: nginx,  ip: 10.77.0.53, role: default}
+input:
+  domain: www.target.test
+selftest:
+  - {url: "https://www.target.test/",    via: origin, status: 302}
+  - {url: "https://www.target.test/en/", via: origin, status: 200, contains: Linen House}

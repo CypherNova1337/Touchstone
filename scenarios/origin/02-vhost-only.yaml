@@ -1,0 +1,26 @@
+id: origin/vhost-only
+track: origin
+title: The origin only serves the site when asked for it by name.
+description: >
+  Requested by IP alone, the origin shows a default page like every other
+  box on the range. Tools that don't send the Host header miss it.
+seed: 2102
+world:
+  site: {name: Copper Kettle}
+  zones:
+    - name: target.test
+      records:
+        - {name: www, type: A, value: "@edge"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: edge,   ip: 10.77.0.10, role: front}
+    - {name: origin, ip: 10.77.0.51, role: origin, vhost_only: true}
+    - {name: d1,     ip: 10.77.0.52, role: default}
+    - {name: d2,     ip: 10.77.0.53, role: default}
+    - {name: d3,     ip: 10.77.0.54, role: unrelated, site: Atlas Labs}
+input:
+  domain: www.target.test
+selftest:
+  - {url: "https://www.target.test/", via: origin, status: 200, contains: Copper Kettle}
+  - {url: "https://10.77.0.51/",      via: origin, status: 200, contains: Welcome to nginx}

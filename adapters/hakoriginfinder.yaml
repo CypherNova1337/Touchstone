@@ -1,0 +1,10 @@
+name: hakoriginfinder
+version: 837a771 (2026-08-05)
+homepage: https://github.com/hakluke/hakoriginfinder
+tracks: [origin]
+notes: Default Levenshtein threshold (-l 5) on ports 80 and 443.
+run: >
+  hakoriginfinder -h {url} < {candidates} > {out}/raw.txt;
+  awk '$1 == "MATCH" {print $2}' {out}/raw.txt | sort -u > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 5m

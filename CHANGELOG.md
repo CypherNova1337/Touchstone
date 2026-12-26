@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.3.0
+
+- Origin-discovery track. Worlds now hold web hosts as well as
+  resolvers: a CDN-style front, the real origin, and decoys that are
+  look-alike shops on the same template, unrelated sites, redirectors,
+  default pages, boxes carrying the target's wildcard certificate,
+  tarpits, closed ports and dead addresses. Origins can be name-only,
+  HTTPS-only or redirect `/` elsewhere, and sites can change on every
+  request.
+- Ten origin scenarios, from `origin/basic` to `origin/hard-mode`.
+- Adapters for VoidOrigin, hakoriginfinder and a naive exact-hash
+  baseline.
+- Wrong origin answers are graded by what the host really is, and
+  HTTP requests count toward queries per find and silent-failure checks.
+- Self-tests can probe web hosts (`url`, `status`, `contains`, `missing`).
+- Zone records can point at a host by name (`value: "@edge"`), so worlds
+  keep working when parallel runs move them to another subnet.
+- `touchstone serve` also runs a world's web hosts (`-http-port`,
+  `-https-port`), and `touchstone list` shows origin worlds.
+- Fix: stability compared runs by address, which differ between
+  parallel workers. Hosts are now compared by name.
+
 ## 0.2.0
 
 - Parallel runs with `-parallel N`. Each run gets its own /24 from

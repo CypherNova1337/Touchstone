@@ -1,0 +1,24 @@
+id: origin/dynamic
+track: origin
+title: Every page carries a fresh token and timestamp.
+description: >
+  No two responses are byte-for-byte the same, from the front or the
+  origin. Exact hashes never match; similarity has to do the work.
+seed: 2106
+world:
+  site: {name: Coastal Coffee, dynamic: true}
+  zones:
+    - name: target.test
+      records:
+        - {name: www, type: A, value: "@edge"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: edge,   ip: 10.77.0.10, role: front}
+    - {name: origin, ip: 10.77.0.51, role: origin}
+    - {name: shop1,  ip: 10.77.0.52, role: lookalike, site: Heritage Beans}
+    - {name: nginx,  ip: 10.77.0.53, role: default}
+input:
+  domain: www.target.test
+selftest:
+  - {url: "https://www.target.test/", via: origin, status: 200, contains: csrf-token}

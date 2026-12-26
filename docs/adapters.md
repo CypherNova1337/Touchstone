@@ -29,12 +29,15 @@ timeout: 5m
 | `{out}` | writable folder; the working directory |
 | `{in}` | folder holding the input files |
 | `{tools}` | folder of tool binaries, also on `PATH` |
+| `{url}` | origin worlds: the public URL, `https://<domain>/` |
+| `{candidates}` | origin worlds: file of candidate IPs, one per line |
 
 ## Output
 
 `format: lines` takes the first whitespace-separated field of each line,
 so `www.target.test. A 192.0.2.1` and `www.target.test [A] [192.0.2.1]`
-both work. `format: jsonl` reads one JSON object per line and takes the
+both work. For origin worlds the answers are addresses, and URLs like
+`https://10.77.0.51:443/` are reduced to the address. `format: jsonl` reads one JSON object per line and takes the
 key named in `field`. Leave `file` out to read the tool's stdout instead.
 
 Names are lowercased, and trailing dots, schemes, ports and paths are

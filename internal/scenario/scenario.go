@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -31,7 +32,37 @@ type Scenario struct {
 type World struct {
 	Zones     []Zone     `yaml:"zones"`
 	Resolvers []Resolver `yaml:"resolvers"`
+	Site      Site       `yaml:"site"`
+	Hosts     []WebHost  `yaml:"hosts"`
 }
+
+// Site is the website the origin track is about. Pages are generated
+// from the name and seed, so every scenario gets its own believable shop.
+type Site struct {
+	Name    string `yaml:"name"`
+	Dynamic bool   `yaml:"dynamic"` // every response carries a fresh token and timestamp
+}
+
+// WebHost is one HTTP/HTTPS server in the world, at its own address.
+type WebHost struct {
+	Name         string   `yaml:"name"`
+	IP           string   `yaml:"ip"`
+	Role         string   `yaml:"role"`          // front, origin, lookalike, unrelated, redirect, default, closed, dead
+	Site         string   `yaml:"site"`          // lookalike and unrelated: the other site's name
+	VhostOnly    bool     `yaml:"vhost_only"`    // serve the site only for the right Host header
+	RootRedirect string   `yaml:"root_redirect"` // answer / with a redirect here, e.g. /en/
+	RedirectTo   string   `yaml:"redirect_to"`   // role redirect: where everything goes
+	HTTPSOnly    bool     `yaml:"https_only"`    // port 80 redirects to https
+	NoHTTPS      bool     `yaml:"no_https"`
+	Cert         []string `yaml:"cert"`  // names on the TLS certificate
+	Delay        string   `yaml:"delay"` // wait this long before answering
+}
+
+var webRoles = map[string]bool{"front": true, "origin": true, "lookalike": true, "unrelated": true,
+	"redirect": true, "default": true, "closed": true, "dead": true}
+
+// Listens reports whether the host runs a server at all.
+func (h WebHost) Listens() bool { return h.Role != "dead" && h.Role != "closed" }
 
 type Zone struct {
 	Name    string   `yaml:"name"`
@@ -59,23 +90,30 @@ type Resolver struct {
 }
 
 type Input struct {
-	Seeds     []string `yaml:"seeds"`
-	Domain    string   `yaml:"domain"`
-	Wordlist  string   `yaml:"wordlist"`
-	Resolvers []string `yaml:"resolvers"` // resolver names; empty means all
+	Seeds      []string `yaml:"seeds"`
+	Domain     string   `yaml:"domain"`
+	Wordlist   string   `yaml:"wordlist"`
+	Resolvers  []string `yaml:"resolvers"`  // resolver names; empty means all
+	Candidates []string `yaml:"candidates"` // origin track: host names whose IPs the tool gets; empty means every non-front host
 }
 
 type Truth struct {
-	Expect []string `yaml:"expect"` // relative to the domain; empty means every real name
-	Ignore []string `yaml:"ignore"` // real names that score neither way
+	Expect  []string `yaml:"expect"`  // relative to the domain; empty means every real name
+	Ignore  []string `yaml:"ignore"`  // real names that score neither way
+	Origins []string `yaml:"origins"` // origin track: host names; empty means every host with role origin
 }
 
+// Probe checks a resolver (with query) or a web host (with url).
 type Probe struct {
-	Query  string `yaml:"query"`
-	Type   string `yaml:"type"`
-	Via    string `yaml:"via"`
-	Expect string `yaml:"expect"` // an IP, NXDOMAIN, NODATA, SERVFAIL, REFUSED, TRUNCATED or "any"
-	Tries  int    `yaml:"tries"`
+	Query    string `yaml:"query"`
+	Type     string `yaml:"type"`
+	Via      string `yaml:"via"`
+	Expect   string `yaml:"expect"` // an IP, NXDOMAIN, NODATA, SERVFAIL, REFUSED, TRUNCATED or "any"
+	Tries    int    `yaml:"tries"`
+	URL      string `yaml:"url"`      // fetched from the via host with the URL's host as Host header
+	Status   int    `yaml:"status"`   // expected status code; 0 means any
+	Contains string `yaml:"contains"` // text the body must contain
+	Missing  string `yaml:"missing"`  // text the body must not contain
 }
 
 func (r Resolver) Honest() bool {
@@ -161,13 +199,19 @@ func (s *Scenario) remap(to string) error {
 	if fo != do || from.IP.To4() == nil || dst.IP.To4() == nil {
 		return fmt.Errorf("can only move %s into an IPv4 subnet of the same size, not %s", s.Subnet, to)
 	}
-	for i := range s.World.Resolvers {
-		ip := net.ParseIP(s.World.Resolvers[i].IP).To4()
+	move := func(addr string) string {
+		ip := net.ParseIP(addr).To4()
 		out := make(net.IP, 4)
 		for b := 0; b < 4; b++ {
 			out[b] = dst.IP[b] | (ip[b] &^ from.Mask[b])
 		}
-		s.World.Resolvers[i].IP = out.String()
+		return out.String()
+	}
+	for i := range s.World.Resolvers {
+		s.World.Resolvers[i].IP = move(s.World.Resolvers[i].IP)
+	}
+	for i := range s.World.Hosts {
+		s.World.Hosts[i].IP = move(s.World.Hosts[i].IP)
 	}
 	s.Subnet = dst.String()
 	return nil
@@ -236,6 +280,10 @@ func (s *Scenario) validate() error {
 	if len(s.World.Resolvers) == 0 {
 		return fmt.Errorf("no resolvers")
 	}
+	if s.Input.Domain == "" {
+		s.Input.Domain = s.World.Zones[0].Name
+	}
+	s.Input.Domain = Canon(s.Input.Domain)
 	seen := map[string]bool{}
 	for _, r := range s.World.Resolvers {
 		ip := net.ParseIP(r.IP)
@@ -252,16 +300,109 @@ func (s *Scenario) validate() error {
 			return fmt.Errorf("input.resolvers: unknown resolver %q", n)
 		}
 	}
-	if s.Input.Domain == "" {
-		s.Input.Domain = s.World.Zones[0].Name
+	hosts := map[string]bool{}
+	for i, h := range s.World.Hosts {
+		ip := net.ParseIP(h.IP)
+		if h.Name == "" || ip == nil || !subnet.Contains(ip) {
+			return fmt.Errorf("host %q: needs a name and an IP inside %s", h.Name, s.Subnet)
+		}
+		if seen[h.Name] || hosts[h.Name] {
+			return fmt.Errorf("host %q: name already used", h.Name)
+		}
+		if !webRoles[h.Role] {
+			return fmt.Errorf("host %q: unknown role %q", h.Name, h.Role)
+		}
+		if h.Delay != "" {
+			if _, err := time.ParseDuration(h.Delay); err != nil {
+				return fmt.Errorf("host %q: delay: %w", h.Name, err)
+			}
+		}
+		if h.Role == "redirect" && h.RedirectTo == "" {
+			s.World.Hosts[i].RedirectTo = "https://" + s.Input.Domain + "/"
+		}
+		hosts[h.Name] = true
 	}
-	s.Input.Domain = Canon(s.Input.Domain)
+	for _, n := range s.Input.Candidates {
+		if !hosts[n] {
+			return fmt.Errorf("input.candidates: unknown host %q", n)
+		}
+	}
+	for _, n := range s.Truth.Origins {
+		if !hosts[n] {
+			return fmt.Errorf("truth.origins: unknown host %q", n)
+		}
+	}
+	for _, z := range s.World.Zones {
+		for _, r := range z.Records {
+			for _, v := range append([]string{r.Value}, r.Values...) {
+				if strings.HasPrefix(v, "@") && !hosts[v[1:]] {
+					return fmt.Errorf("zone %s: record %q points at unknown host %q", z.Name, r.Name, v)
+				}
+			}
+		}
+	}
+	if len(s.World.Hosts) > 0 && s.World.Site.Name == "" {
+		s.World.Site.Name = "Acme"
+	}
 	for _, p := range s.Selftest {
+		if p.URL != "" {
+			if !hosts[p.Via] {
+				return fmt.Errorf("selftest %q: unknown host %q", p.URL, p.Via)
+			}
+			continue
+		}
 		if !seen[p.Via] {
 			return fmt.Errorf("selftest %q: unknown resolver %q", p.Query, p.Via)
 		}
 	}
 	return nil
+}
+
+// Host finds a web host by name.
+func (s *Scenario) Host(name string) (WebHost, bool) {
+	for _, h := range s.World.Hosts {
+		if h.Name == name {
+			return h, true
+		}
+	}
+	return WebHost{}, false
+}
+
+// CandidateHosts are the hosts whose IPs the tool is asked to check.
+func (s *Scenario) CandidateHosts() []WebHost {
+	if len(s.Input.Candidates) == 0 {
+		var out []WebHost
+		for _, h := range s.World.Hosts {
+			if h.Role != "front" {
+				out = append(out, h)
+			}
+		}
+		return out
+	}
+	var out []WebHost
+	for _, n := range s.Input.Candidates {
+		h, _ := s.Host(n)
+		out = append(out, h)
+	}
+	return out
+}
+
+// OriginHosts are the hosts a tool should report.
+func (s *Scenario) OriginHosts() []WebHost {
+	var out []WebHost
+	if len(s.Truth.Origins) > 0 {
+		for _, n := range s.Truth.Origins {
+			h, _ := s.Host(n)
+			out = append(out, h)
+		}
+		return out
+	}
+	for _, h := range s.World.Hosts {
+		if h.Role == "origin" {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 // InputResolvers returns the resolvers handed to the tool.
