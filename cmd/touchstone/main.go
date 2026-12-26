@@ -11,7 +11,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 )
 
-const version = "0.7.0"
+const version = "0.8.0"
 
 const usage = `touchstone %s: score recon tools against worlds with known answers
 

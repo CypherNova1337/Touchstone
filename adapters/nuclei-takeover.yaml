@@ -1,0 +1,8 @@
+name: nuclei-takeover
+version: v3.11.1, templates v10.5.4
+homepage: https://github.com/projectdiscovery/nuclei
+tracks: [takeover]
+notes: Every template under http/takeovers, with nuclei's default settings.
+run: nuclei -l {targets} -t {tools}/nuclei-templates/http/takeovers/ -duc -nc -silent -sr -ni -jsonl -o {out}/nuclei.jsonl
+output: {file: nuclei.jsonl, format: jsonl, field: host}
+timeout: 10m

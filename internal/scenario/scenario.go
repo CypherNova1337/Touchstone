@@ -136,6 +136,38 @@ type WebHost struct {
 	CRLF      string `yaml:"crlf"`       // crlf: "raw" (default) or "unicode" (only U+560D/U+560A become CR/LF)
 	HBHHeader string `yaml:"hbh_header"` // hbh: the header whose removal changes the answer (default X-Forwarded-For)
 	Jitter    bool   `yaml:"jitter"`     // pages carry random padding, so their size changes on every request
+
+	// Exposure and takeover worlds.
+	Expose   []string `yaml:"expose"`    // exposure kinds served, e.g. git, env, phpinfo
+	CatchAll string   `yaml:"catch_all"` // how every other path is answered: spa, login, empty, ok, deny, json-404
+	Service  string   `yaml:"service"`   // service and quote: github, s3, surge, readthedocs
+	Claimed  []string `yaml:"claimed"`   // service: names that have a site; any other name gets the unclaimed page
+}
+
+// ExposurePaths maps each path a scanner might request to the exposure
+// kind served there.
+var ExposurePaths = map[string]string{
+	"/.git/config": "git", "/.git/HEAD": "git", "/.env": "env", "/.env.example": "env-example",
+	"/phpinfo.php": "phpinfo", "/info.php": "phpinfo", "/server-status": "server-status",
+	"/actuator/env": "actuator", "/.DS_Store": "ds-store", "/backup/": "listing",
+	"/backup.sql": "sql-dump", "/dump.sql": "sql-dump",
+}
+
+// NeutralExposures are public by design and score neither way.
+var NeutralExposures = map[string]bool{"env-example": true}
+
+var catchAlls = map[string]bool{"spa": true, "login": true, "empty": true, "ok": true, "deny": true, "json-404": true}
+
+// Services are the hosting platforms a takeover world can play.
+var Services = map[string]bool{"github": true, "s3": true, "surge": true, "readthedocs": true}
+
+func exposureKind(k string) bool {
+	for _, v := range ExposurePaths {
+		if v == k {
+			return true
+		}
+	}
+	return false
 }
 
 // Vulnerable CORS policies are scored as findings; subdomain and
@@ -147,7 +179,7 @@ var corsPolicies = map[string]bool{"strict": true, "wildcard": true}
 
 var webRoles = map[string]bool{"front": true, "origin": true, "lookalike": true, "unrelated": true,
 	"redirect": true, "default": true, "closed": true, "dead": true,
-	"collector": true, "ssrf": true, "reflect": true, "open-redirect": true,
+	"collector": true, "ssrf": true, "reflect": true, "open-redirect": true, "app": true, "service": true, "quote": true,
 	"cors": true, "crlf": true, "crlf-safe": true, "hbh": true}
 
 var injectRe = regexp.MustCompile(`^(header:[A-Za-z0-9-]{1,64}|param:[A-Za-z0-9_.-]{1,64}|path)$`)
@@ -187,6 +219,7 @@ type Input struct {
 	Wordlist   string   `yaml:"wordlist"`
 	Resolvers  []string `yaml:"resolvers"`  // resolver names; empty means all
 	Candidates []string `yaml:"candidates"` // origin track: host names whose IPs the tool gets; empty means every non-front host
+	Targets    []string `yaml:"targets"`    // takeover track: the subdomains handed to the tool
 }
 
 type Truth struct {
@@ -310,6 +343,11 @@ func (s *Scenario) remap(to string) error {
 	}
 	for i := range s.World.Hosts {
 		s.World.Hosts[i].IP = move(s.World.Hosts[i].IP)
+	}
+	for i, p := range s.Selftest {
+		if ip := net.ParseIP(p.Expect); ip != nil && from.Contains(ip) {
+			s.Selftest[i].Expect = move(p.Expect)
+		}
 	}
 	s.Subnet = dst.String()
 	return nil
@@ -468,6 +506,12 @@ func (s *Scenario) validate() error {
 	if s.Input.Domain != "" && !validDNSName(s.Input.Domain, false) {
 		return fmt.Errorf("input.domain %q is not a valid DNS name", s.Input.Domain)
 	}
+	for i, n := range s.Input.Targets {
+		s.Input.Targets[i] = Canon(n)
+		if !validDNSName(s.Input.Targets[i], false) {
+			return fmt.Errorf("input.targets: %q is not a valid DNS name", n)
+		}
+	}
 	for _, seed := range s.Input.Seeds {
 		if !validDNSName(seed, false) {
 			return fmt.Errorf("input.seeds: %q is not a valid DNS name", seed)
@@ -574,6 +618,22 @@ func (s *Scenario) validate() error {
 		}
 		if h.CRLF != "" && h.CRLF != "raw" && h.CRLF != "unicode" {
 			return fmt.Errorf("host %q: crlf must be raw or unicode", h.Name)
+		}
+		for _, k := range h.Expose {
+			if !exposureKind(k) {
+				return fmt.Errorf("host %q: unknown exposure %q", h.Name, k)
+			}
+		}
+		if h.CatchAll != "" && !catchAlls[h.CatchAll] {
+			return fmt.Errorf("host %q: catch_all must be spa, login, empty, ok, deny or json-404", h.Name)
+		}
+		if (h.Role == "service" || h.Role == "quote") && !Services[h.Service] {
+			return fmt.Errorf("host %q: service must be github, s3, surge or readthedocs", h.Name)
+		}
+		for _, c := range h.Claimed {
+			if !validDNSName(c, false) {
+				return fmt.Errorf("host %q: claimed name %q is not a valid DNS name", h.Name, c)
+			}
 		}
 		if h.HBHHeader != "" && !regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`).MatchString(h.HBHHeader) {
 			return fmt.Errorf("host %q: hbh_header must be a header name", h.Name)
@@ -701,6 +761,8 @@ func (s *Scenario) expected(h WebHost) bool {
 		return h.Role == "crlf"
 	case "hbh":
 		return h.Role == "hbh"
+	case "exposure", "takeover":
+		return false // graded per path or per name, not per host
 	}
 	return h.Role == "origin"
 }
@@ -789,4 +851,28 @@ func Abs(rel, domain string) string {
 		return rel
 	}
 	return rel + "." + domain
+}
+
+// RawAnswers reports worlds whose answers are scored as written, not
+// reduced to a hostname.
+func (s *Scenario) RawAnswers() bool {
+	return len(s.World.Files) > 0 || s.World.Corpus != nil || s.Track == "exposure"
+}
+
+// Exposure is one thing a host in an exposure world hands out.
+type Exposure struct {
+	Host    WebHost
+	Kind    string
+	Neutral bool
+}
+
+// Exposures lists every exposure in the world.
+func (s *Scenario) Exposures() []Exposure {
+	var out []Exposure
+	for _, h := range s.World.Hosts {
+		for _, k := range h.Expose {
+			out = append(out, Exposure{Host: h, Kind: k, Neutral: NeutralExposures[k]})
+		}
+	}
+	return out
 }

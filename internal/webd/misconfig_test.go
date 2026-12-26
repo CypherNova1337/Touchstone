@@ -168,3 +168,59 @@ func TestJitterChangesSize(t *testing.T) {
 		t.Fatalf("page size barely changes: %v", sizes)
 	}
 }
+
+func TestExposuresAndCatchAll(t *testing.T) {
+	srv := serve(t, scenario.Site{Name: "Shop"}, scenario.WebHost{Name: "app", Role: "app", CatchAll: "spa", Expose: []string{"env", "git"}})
+	h, _ := srv.Addrs()
+	for path, want := range map[string]string{
+		"/.env":          "DB_PASSWORD=",
+		"//.env":         "DB_PASSWORD=",
+		"/.git/config":   "[core]",
+		"/.git/HEAD":     "ref: refs/heads/main",
+		"/phpinfo.php":   `id="root"`,
+		"/anything/else": `id="root"`,
+	} {
+		resp, body, _ := get(t, h, "http", "app.shop.test", path)
+		if resp.StatusCode != 200 || !strings.Contains(body, want) {
+			t.Errorf("%s: %d %q", path, resp.StatusCode, body[:min(len(body), 60)])
+		}
+	}
+	deny := serve(t, scenario.Site{Name: "Shop"}, scenario.WebHost{Name: "d", Role: "app", CatchAll: "deny"})
+	d, _ := deny.Addrs()
+	if resp, _, _ := get(t, d, "http", "d.shop.test", "/.env"); resp.StatusCode != 403 {
+		t.Errorf("deny: dotfile got %d", resp.StatusCode)
+	}
+	if resp, _, _ := get(t, d, "http", "d.shop.test", "/nope"); resp.StatusCode != 404 {
+		t.Errorf("deny: other path got %d", resp.StatusCode)
+	}
+}
+
+func TestServiceAndQuote(t *testing.T) {
+	svc := serve(t, scenario.Site{Name: "Shop"}, scenario.WebHost{Name: "gh", Role: "service", Service: "github", Claimed: []string{"blog.shop.test"}})
+	h, _ := svc.Addrs()
+	if resp, body, _ := get(t, h, "http", "docs.shop.test", "/"); resp.StatusCode != 404 || !strings.Contains(body, "There isn't a GitHub Pages site here.") {
+		t.Errorf("unclaimed: %d", resp.StatusCode)
+	}
+	if resp, body, _ := get(t, h, "http", "blog.shop.test", "/"); resp.StatusCode != 200 || strings.Contains(body, "GitHub Pages") {
+		t.Errorf("claimed: %d", resp.StatusCode)
+	}
+	q := serve(t, scenario.Site{Name: "Shop"}, scenario.WebHost{Name: "help", Role: "quote", Service: "s3"})
+	qa, _ := q.Addrs()
+	if resp, body, _ := get(t, qa, "http", "help.shop.test", "/"); resp.StatusCode != 200 || !strings.Contains(body, "NoSuchBucket") {
+		t.Errorf("quote: %d", resp.StatusCode)
+	}
+}
+
+func TestEveryExposureHasContent(t *testing.T) {
+	for path, kind := range scenario.ExposurePaths {
+		e, ok := Exposures[kind]
+		if !ok || e.ContentType == "" || e.Body("x.test") == "" {
+			t.Errorf("%s: kind %q has no content", path, kind)
+		}
+	}
+	for name := range scenario.Services {
+		if Services[name].Page == "" {
+			t.Errorf("service %s has no page", name)
+		}
+	}
+}

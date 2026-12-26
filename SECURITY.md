@@ -44,6 +44,8 @@ accepts RSA keys of 2048 to 8192 bits; an SSRF target makes at most
 targets write their responses by hand, since that is the bug they
 play, and copy at most 2 KB of input into them.
 
+Exposed files in exposure worlds (`.env`, `.git/config`, SQL dumps)
+carry made-up credentials and internal addresses that exist nowhere.
 The planted secrets are random values in real formats. None of them
 work anywhere, and the private key is generated from the scenario's seed.
 

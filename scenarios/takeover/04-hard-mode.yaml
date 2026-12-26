@@ -1,0 +1,46 @@
+id: takeover/hard-mode
+track: takeover
+title: Takeovers mixed with every kind of look-alike.
+description: >
+  An unclaimed GitHub Pages name and a deleted S3 bucket, next to a help
+  article quoting both error pages, an API whose 404 matches Surge's, a
+  claimed Read the Docs project, and a plain company site.
+seed: 7204
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www,     type: A,     value: "@www"}
+        - {name: support, type: A,     value: "@support"}
+        - {name: kb,      type: A,     value: "@kb"}
+        - {name: api,     type: A,     value: "@api"}
+        - {name: guides,  type: CNAME, value: "fernhill-guides.github.io."}
+        - {name: uploads, type: CNAME, value: "fernhill-uploads.s3.amazonaws.com."}
+        - {name: docs,    type: CNAME, value: "fernhill.readthedocs.io."}
+    - name: github.io
+      records:
+        - {name: fernhill-guides, type: A, value: "@github"}
+    - name: s3.amazonaws.com
+      records:
+        - {name: fernhill-uploads, type: A, value: "@s3"}
+    - name: readthedocs.io
+      records:
+        - {name: fernhill, type: A, value: "@rtd"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: www,     ip: 10.77.0.20, role: app}
+    - {name: support, ip: 10.77.0.21, role: quote, service: github}
+    - {name: kb,      ip: 10.77.0.22, role: quote, service: s3}
+    - {name: api,     ip: 10.77.0.23, role: app, catch_all: json-404}
+    - {name: github,  ip: 10.77.0.30, role: service, service: github}
+    - {name: s3,      ip: 10.77.0.31, role: service, service: s3}
+    - {name: rtd,     ip: 10.77.0.32, role: service, service: readthedocs, claimed: [docs.shop.test]}
+input:
+  domain: shop.test
+  targets: [www.shop.test, support.shop.test, kb.shop.test, api.shop.test, guides.shop.test, uploads.shop.test, docs.shop.test]
+selftest:
+  - {url: "http://kb.shop.test/", via: kb, status: 200, contains: NoSuchBucket}
+  - {url: "http://guides.shop.test/", via: github, status: 404}
+  - {url: "http://docs.shop.test/", via: rtd, status: 200}

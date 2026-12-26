@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.8.0
+
+Exposure track:
+
+- Hosts can expose `.git`, `.env`, `.env.example` (neutral), phpinfo,
+  Apache server-status, Spring actuator env, `.DS_Store`, a listed backup
+  folder and SQL dumps, each with real content and content type.
+- Catch-all behaviours for every other path: single-page app, login
+  wall, empty 200, `OK`, nginx-style dotfile 403, and JSON 404.
+- Four worlds; adapters for nuclei's exposure templates and a status-200
+  baseline. Scored per host and kind of exposure.
+
+Takeover track:
+
+- `service` hosts play GitHub Pages, S3, Surge and Read the Docs, with
+  their real unclaimed pages for any name they haven't `claimed`; `quote`
+  hosts are help articles that quote those pages. Worlds carry the
+  platforms' DNS, so CNAME chains resolve as they do on the internet.
+- `input.targets` lists the names handed to the tool; `{hosts}` is the
+  same list as plain names.
+- Four worlds; adapters for nuclei's takeover templates and a
+  fingerprint-grep baseline. subzy isn't included: it fetches its
+  fingerprints from GitHub on every run and won't start without them.
+
+Also:
+
+- Fixed: moving a world into another subnet now also moves the addresses
+  its DNS self-test probes expect.
+- Web hosts merge repeated slashes in paths, as nginx does by default.
+- `list` and `truth` describe exposure and takeover worlds.
+- CI runs both tracks with their baselines as a smoke test.
+
 ## 0.7.0
 
 - Nuclei adapters for the CORS, CRLF and OAST tracks, with nuclei

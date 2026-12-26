@@ -1,0 +1,35 @@
+id: exposure/hard-mode
+track: exposure
+title: Real exposures hiding behind catch-all servers.
+description: >
+  The single-page app also serves a real .env, the login wall leaves
+  server-status open, and the API answers JSON 404s for everything but
+  its actuator. A scanner has to tell real files from catch-all answers
+  on the same host.
+seed: 7104
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: app,    type: A, value: "@app"}
+        - {name: portal, type: A, value: "@portal"}
+        - {name: api,    type: A, value: "@api"}
+        - {name: cdn,    type: A, value: "@cdn"}
+        - {name: dev,    type: A, value: "@dev"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: app,    ip: 10.77.0.20, role: app, hostname: app.shop.test,    catch_all: spa,      expose: [env]}
+    - {name: portal, ip: 10.77.0.21, role: app, hostname: portal.shop.test, catch_all: login,    expose: [server-status]}
+    - {name: api,    ip: 10.77.0.22, role: app, hostname: api.shop.test,    catch_all: json-404, expose: [actuator]}
+    - {name: cdn,    ip: 10.77.0.23, role: app, hostname: cdn.shop.test,    catch_all: ok}
+    - {name: dev,    ip: 10.77.0.24, role: app, hostname: dev.shop.test,    catch_all: deny,     expose: [git, ds-store, env-example]}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://app.shop.test/.env", via: app, status: 200, contains: APP_KEY}
+  - {url: "http://app.shop.test/.git/config", via: app, status: 200, contains: 'id="root"'}
+  - {url: "http://api.shop.test/.env", via: api, status: 404, contains: project not found}
+  - {url: "http://dev.shop.test/.git/config", via: dev, status: 200, contains: "[core]"}
+  - {url: "http://dev.shop.test/.env", via: dev, status: 403}

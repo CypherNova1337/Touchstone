@@ -61,6 +61,9 @@ func TestRemapKeepsHostNumbers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if s.Selftest[0].Expect != "192.0.2.1" {
+		t.Fatalf("an address outside the subnet must stay: %s", s.Selftest[0].Expect)
+	}
 	if s.World.Resolvers[0].IP != "10.201.7.2" || s.World.Resolvers[1].IP != "10.201.7.9" || s.Subnet != "10.201.7.0/24" {
 		t.Fatalf("got %+v %s", s.World.Resolvers, s.Subnet)
 	}
@@ -265,6 +268,67 @@ world:
 		"multi-line case":  {`match: ["/x?next=1"]`, `match: ["/x?next=1\nother"]`},
 		"empty case":       {`match: ["/x?next=1"]`, `match: [""]`},
 		"files and corpus": {"  corpus:", "  files: [{name: a.js, secrets: [jwt]}]\n  corpus:"},
+	} {
+		body := strings.Replace(base, swap[0], swap[1], 1)
+		if body == base {
+			t.Fatalf("%s: pattern not found", name)
+		}
+		if _, err := loadText(t, body); err == nil {
+			t.Errorf("%s: scenario was accepted", name)
+		}
+	}
+}
+
+func TestRemapMovesProbeAddresses(t *testing.T) {
+	body := strings.Replace(sample, "expect: 192.0.2.1}", "expect: 192.0.2.1}\n  - {query: \"{r0}.target.test\", via: bad, expect: 10.77.0.9}", 1)
+	s, err := loadTextWith(t, body, Options{Subnet: "10.201.7.0/24"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Selftest[1].Expect != "10.201.7.9" {
+		t.Fatalf("probe address inside the subnet must move: %s", s.Selftest[1].Expect)
+	}
+}
+
+func loadTextWith(t *testing.T, body string, o Options) (*Scenario, error) {
+	t.Helper()
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "lists"), 0o755)
+	os.WriteFile(filepath.Join(dir, "lists", "w.txt"), []byte("www\n"), 0o644)
+	p := filepath.Join(dir, "s.yaml")
+	os.WriteFile(p, []byte(body), 0o644)
+	return LoadWith(p, o)
+}
+
+func TestExposureAndTakeoverFieldsAreChecked(t *testing.T) {
+	base := `id: t/takeover
+track: takeover
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: docs, type: CNAME, value: "x.github.io."}
+    - name: github.io
+      records:
+        - {name: x, type: A, value: "@gh"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: gh, ip: 10.77.0.30, role: service, service: github, claimed: [blog.shop.test]}
+    - {name: dev, ip: 10.77.0.21, role: app, hostname: dev.shop.test, expose: [git], catch_all: spa}
+input:
+  domain: shop.test
+  targets: [docs.shop.test]
+`
+	if _, err := loadText(t, base); err != nil {
+		t.Fatal(err)
+	}
+	for name, swap := range map[string][2]string{
+		"unknown service":   {"service: github", "service: myspace"},
+		"bad claimed name":  {"claimed: [blog.shop.test]", `claimed: ["blog shop"]`},
+		"unknown exposure":  {"expose: [git]", "expose: [passwords]"},
+		"unknown catch-all": {"catch_all: spa", "catch_all: teapot"},
+		"bad target":        {"targets: [docs.shop.test]", `targets: ["docs.shop.test;id"]`},
 	} {
 		body := strings.Replace(base, swap[0], swap[1], 1)
 		if body == base {

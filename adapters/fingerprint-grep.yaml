@@ -1,0 +1,15 @@
+name: fingerprint-grep
+version: curl + grep
+homepage: https://github.com/EdOverflow/can-i-take-over-xyz
+tracks: [takeover]
+image: curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
+notes: >
+  The hand-written baseline: fetch each name and grep the page for the
+  unclaimed-page text listed in can-i-take-over-xyz, without looking at
+  DNS.
+run: >
+  for h in $(cat {hosts}); do curl -s -m 5 "http://$h/" | grep -qiE
+  "There isn't a GitHub Pages site here|NoSuchBucket|project not found|unknown to Read the Docs"
+  && echo "$h"; done > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 5m

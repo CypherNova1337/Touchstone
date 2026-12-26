@@ -364,3 +364,59 @@ and prose. Stripe test keys score neutral.
 `touchstone truth FILE` lists every case and what it should do, and
 `-files DIR` writes them out. Listed lines must be single lines of up to
 4 KB.
+
+## Exposure worlds
+
+Hosts with role `app` serve the site at `/` and 404 elsewhere, unless
+they say otherwise:
+
+```yaml
+hosts:
+  - {name: app, ip: 10.77.0.20, role: app, hostname: app.shop.test, catch_all: spa, expose: [env]}
+```
+
+| `expose` | Paths |
+|---|---|
+| `git` | `/.git/config`, `/.git/HEAD` |
+| `env` | `/.env` |
+| `env-example` | `/.env.example` (scores neutral) |
+| `phpinfo` | `/phpinfo.php`, `/info.php` |
+| `server-status` | `/server-status` |
+| `actuator` | `/actuator/env` |
+| `ds-store` | `/.DS_Store` |
+| `listing` | `/backup/` |
+| `sql-dump` | `/backup.sql`, `/dump.sql` |
+
+Each is served with the content type and body a real one has.
+`catch_all` decides every other path: `spa` (the app's index, 200),
+`login` (302 to a login page), `empty` (empty 200), `ok` (`OK`, 200),
+`deny` (403 for dotfiles, 404 otherwise) or `json-404`. Repeated slashes
+are merged, as nginx does by default.
+
+## Takeover worlds
+
+The world serves the platforms' DNS too, so `docs.shop.test` can CNAME to
+`fernhill-docs.github.io.` (note the trailing dot) and resolve through
+the world's own resolver:
+
+```yaml
+zones:
+  - name: shop.test
+    records:
+      - {name: docs, type: CNAME, value: "fernhill-docs.github.io."}
+  - name: github.io
+    records:
+      - {name: fernhill-docs, type: A, value: "@ghpages"}
+hosts:
+  - {name: ghpages, ip: 10.77.0.30, role: service, service: github, claimed: [blog.shop.test]}
+  - {name: help,    ip: 10.77.0.20, role: quote,   service: github}
+input:
+  targets: [docs.shop.test, blog.shop.test, help.shop.test]
+```
+
+A `service` host (`github`, `s3`, `surge`, `readthedocs`) serves the
+platform's real unclaimed page for every name except those in `claimed`.
+A `quote` host is a help article that quotes that page. `input.targets`
+is the list handed to the tool, in `targets.txt` as URLs and `hosts.txt`
+as names. A name is a takeover when it resolves to a `service` host that
+hasn't claimed it.
