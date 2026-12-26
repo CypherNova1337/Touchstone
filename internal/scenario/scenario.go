@@ -57,10 +57,20 @@ type WebHost struct {
 	NoHTTPS      bool     `yaml:"no_https"`
 	Cert         []string `yaml:"cert"`  // names on the TLS certificate
 	Delay        string   `yaml:"delay"` // wait this long before answering
+
+	// OAST worlds.
+	Domain        string   `yaml:"domain"`         // collector: the callback domain it answers for
+	Path          string   `yaml:"path"`           // target: path and query handed to the tool, e.g. /fetch?url=x
+	Inject        []string `yaml:"inject"`         // ssrf, reflect, open-redirect: where input is read, e.g. header:Referer or param:url
+	Callback      string   `yaml:"callback"`       // ssrf: "http" (look up and fetch) or "dns" (look up only)
+	CallbackDelay string   `yaml:"callback_delay"` // ssrf: call back this long after the request
 }
 
 var webRoles = map[string]bool{"front": true, "origin": true, "lookalike": true, "unrelated": true,
-	"redirect": true, "default": true, "closed": true, "dead": true}
+	"redirect": true, "default": true, "closed": true, "dead": true,
+	"collector": true, "ssrf": true, "reflect": true, "open-redirect": true}
+
+var injectRe = regexp.MustCompile(`^(header:[A-Za-z0-9-]{1,64}|param:[A-Za-z0-9_.-]{1,64})$`)
 
 // Listens reports whether the host runs a server at all.
 func (h WebHost) Listens() bool { return h.Role != "dead" && h.Role != "closed" }
@@ -68,6 +78,7 @@ func (h WebHost) Listens() bool { return h.Role != "dead" && h.Role != "closed" 
 type Zone struct {
 	Name    string   `yaml:"name"`
 	Records []Record `yaml:"records"`
+	Forward string   `yaml:"forward"` // "@host": resolvers pass every query for this zone to that collector
 }
 
 type Record struct {
@@ -454,6 +465,35 @@ func (s *Scenario) validate() error {
 		if h.Role == "redirect" && h.RedirectTo == "" {
 			s.World.Hosts[i].RedirectTo = "https://" + s.Input.Domain + "/"
 		}
+		if h.Role == "collector" && !validDNSName(h.Domain, false) {
+			return fmt.Errorf("host %q: a collector needs a callback domain", h.Name)
+		}
+		if h.Path != "" && (!strings.HasPrefix(h.Path, "/") || strings.ContainsAny(h.Path, " \r\n\t\"'<>`\\")) {
+			return fmt.Errorf("host %q: path must start with / and contain no spaces or quotes", h.Name)
+		}
+		for _, in := range h.Inject {
+			if !injectRe.MatchString(in) {
+				return fmt.Errorf("host %q: inject %q must look like header:Name or param:name", h.Name, in)
+			}
+		}
+		if (h.Role == "ssrf" || h.Role == "reflect" || h.Role == "open-redirect") && len(h.Inject) == 0 {
+			return fmt.Errorf("host %q: role %s needs at least one inject point", h.Name, h.Role)
+		}
+		switch h.Callback {
+		case "":
+			if h.Role == "ssrf" {
+				s.World.Hosts[i].Callback = "http"
+			}
+		case "http", "dns":
+		default:
+			return fmt.Errorf("host %q: callback must be http or dns", h.Name)
+		}
+		if h.CallbackDelay != "" {
+			d, err := time.ParseDuration(h.CallbackDelay)
+			if err != nil || d < 0 || d > 2*time.Minute {
+				return fmt.Errorf("host %q: callback_delay must be a duration up to 2m", h.Name)
+			}
+		}
 		hosts[h.Name] = true
 	}
 	for _, n := range s.Input.Candidates {
@@ -467,6 +507,12 @@ func (s *Scenario) validate() error {
 		}
 	}
 	for _, z := range s.World.Zones {
+		if z.Forward != "" {
+			h, ok := s.Host(strings.TrimPrefix(z.Forward, "@"))
+			if !strings.HasPrefix(z.Forward, "@") || !ok || h.Role != "collector" {
+				return fmt.Errorf("zone %s: forward must name a collector host, like \"@collector\"", z.Name)
+			}
+		}
 		for _, r := range z.Records {
 			for _, v := range append([]string{r.Value}, r.Values...) {
 				if strings.HasPrefix(v, "@") && !hosts[v[1:]] {
@@ -510,7 +556,7 @@ func (s *Scenario) CandidateHosts() []WebHost {
 	if len(s.Input.Candidates) == 0 {
 		var out []WebHost
 		for _, h := range s.World.Hosts {
-			if h.Role != "front" {
+			if h.Role != "front" && h.Role != "collector" {
 				out = append(out, h)
 			}
 		}
@@ -534,12 +580,26 @@ func (s *Scenario) OriginHosts() []WebHost {
 		}
 		return out
 	}
+	want := "origin"
+	if s.Track == "oast" {
+		want = "ssrf"
+	}
 	for _, h := range s.World.Hosts {
-		if h.Role == "origin" {
+		if h.Role == want {
 			out = append(out, h)
 		}
 	}
 	return out
+}
+
+// Collector returns the world's callback collector, if it has one.
+func (s *Scenario) Collector() (WebHost, bool) {
+	for _, h := range s.World.Hosts {
+		if h.Role == "collector" {
+			return h, true
+		}
+	}
+	return WebHost{}, false
 }
 
 // InputResolvers returns the resolvers handed to the tool.

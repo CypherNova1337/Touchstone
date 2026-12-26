@@ -18,6 +18,7 @@ import (
 
 	"github.com/CypherNova1337/touchstone/internal/adapter"
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
+	"github.com/CypherNova1337/touchstone/internal/oastd"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 	"github.com/CypherNova1337/touchstone/internal/score"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
@@ -67,6 +68,7 @@ type Result struct {
 	Score        score.Result   `json:"score"`
 	DNS          []dnsd.Stats   `json:"dns"`
 	Web          []webd.Stats   `json:"web,omitempty"`
+	Collector    *oastd.Stats   `json:"collector,omitempty"`
 	Requests     int            `json:"http_requests"`
 	Error        string         `json:"error,omitempty"`
 	When         time.Time      `json:"when"`
@@ -134,6 +136,9 @@ func finish(a *adapter.Adapter, s *scenario.Scenario, dir string, res *Result) {
 	for _, st := range res.Web {
 		res.Requests += st.Requests
 	}
+	if res.Collector != nil {
+		res.Requests += res.Collector.Sessions + res.Collector.Polls
+	}
 	if res.Score.TP > 0 {
 		res.QueriesPerTP = float64(res.Queries+res.Requests) / float64(res.Score.TP)
 	}
@@ -199,9 +204,14 @@ func writeInputs(s *scenario.Scenario, dir string, ipOf func(string) string) err
 		}
 		return b.String()
 	}
-	var cands strings.Builder
+	var cands, targets strings.Builder
 	for _, h := range s.CandidateHosts() {
 		cands.WriteString(ipOf(h.IP) + "\n")
+		path := h.Path
+		if path == "" {
+			path = "/"
+		}
+		targets.WriteString("http://" + ipOf(h.IP) + path + "\n")
 	}
 	files := map[string]string{
 		"seeds.txt":      strings.Join(s.Input.Seeds, "\n") + "\n",
@@ -210,6 +220,7 @@ func writeInputs(s *scenario.Scenario, dir string, ipOf func(string) string) err
 		"trusted.txt":    join(s.TrustedResolvers()),
 		"domain.txt":     s.Input.Domain + "\n",
 		"candidates.txt": cands.String(),
+		"targets.txt":    targets.String(),
 	}
 	for name, body := range files {
 		if err := os.WriteFile(filepath.Join(dir, "in", name), []byte(body), 0o644); err != nil {
@@ -232,6 +243,8 @@ func vars(s *scenario.Scenario, in, out, tools, firstResolver string) map[string
 		"tools":      tools,
 		"candidates": in + "/candidates.txt",
 		"url":        "https://" + s.Input.Domain + "/",
+		"targets":    in + "/targets.txt",
+		"collector":  collectorURL(s),
 	}
 }
 
@@ -264,7 +277,7 @@ func runLocal(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, r
 	}
 	first := LocalIP(s.TrustedResolvers()[0].IP)
 	v := vars(s, filepath.Join(dir, "in"), filepath.Join(dir, "out"), o.ToolsDir, first)
-	for _, k := range []string{"seeds", "wordlist", "resolvers", "trusted", "out", "in", "tools", "candidates"} {
+	for _, k := range []string{"seeds", "wordlist", "resolvers", "trusted", "out", "in", "tools", "candidates", "targets"} {
 		v[k] = shellQuote(v[k])
 	}
 	cmdline, err := a.Expand(v)
@@ -459,12 +472,30 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 			continue
 		}
 		docker("stop", "-t", "5", netName+"-"+h.Name)
+		b, err := os.ReadFile(filepath.Join(dir, "range", "web-"+h.Name+".json"))
+		if err != nil {
+			continue
+		}
+		if h.Role == "collector" {
+			var st oastd.Stats
+			if json.Unmarshal(b, &st) == nil {
+				res.Collector = &st
+			}
+			continue
+		}
 		var st webd.Stats
-		if b, err := os.ReadFile(filepath.Join(dir, "range", "web-"+h.Name+".json")); err == nil && json.Unmarshal(b, &st) == nil {
+		if json.Unmarshal(b, &st) == nil {
 			res.Web = append(res.Web, st)
 		}
 	}
 	return nil
+}
+
+func collectorURL(s *scenario.Scenario) string {
+	if h, ok := s.Collector(); ok {
+		return "http://" + h.Domain
+	}
+	return ""
 }
 
 func loadFlags(s *scenario.Scenario, j Job) []string {

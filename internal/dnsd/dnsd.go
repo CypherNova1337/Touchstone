@@ -32,9 +32,10 @@ type Stats struct {
 }
 
 type Server struct {
-	cfg    scenario.Resolver
-	world  *zone.World
-	domain string
+	cfg     scenario.Resolver
+	world   *zone.World
+	domain  string
+	forward map[string]string // zone -> collector address
 
 	mu     sync.Mutex
 	rng    *rand.Rand
@@ -51,13 +52,22 @@ func New(s *scenario.Scenario, r scenario.Resolver, world *zone.World) *Server {
 	for _, c := range r.Name {
 		seed = seed*31 + int64(c)
 	}
+	fwd := map[string]string{}
+	for _, z := range s.World.Zones {
+		if z.Forward != "" {
+			if h, ok := s.Host(strings.TrimPrefix(z.Forward, "@")); ok {
+				fwd[z.Name] = net.JoinHostPort(h.IP, "53")
+			}
+		}
+	}
 	return &Server{
-		cfg:    r,
-		world:  world,
-		domain: s.Input.Domain,
-		rng:    rand.New(rand.NewSource(seed)),
-		stats:  Stats{Resolver: r.Name, ByType: map[string]int{}},
-		names:  map[string]struct{}{},
+		cfg:     r,
+		world:   world,
+		forward: fwd,
+		domain:  s.Input.Domain,
+		rng:     rand.New(rand.NewSource(seed)),
+		stats:   Stats{Resolver: r.Name, ByType: map[string]int{}},
+		names:   map[string]struct{}{},
 	}
 }
 
@@ -80,6 +90,19 @@ func (s *Server) Start(addr string) error {
 }
 
 func (s *Server) Addr() string { return s.udp.PacketConn.LocalAddr().String() }
+
+// SetForward sends queries for zone to addr, for in-process runs where the
+// collector isn't at its scenario address. Call it before Start.
+func (s *Server) SetForward(zone, addr string) { s.forward[scenario.Canon(zone)] = addr }
+
+func (s *Server) forwardFor(name string) string {
+	for z, addr := range s.forward {
+		if name == z || strings.HasSuffix(name, "."+z) {
+			return addr
+		}
+	}
+	return ""
+}
 
 func (s *Server) Stop() {
 	if s.udp != nil {
@@ -185,6 +208,19 @@ func (s *Server) serve(w dns.ResponseWriter, req *dns.Msg) {
 		m.Rcode = dns.RcodeServerFailure
 	case s.cfg.TCPOnly && !isTCP:
 		m.Truncated = true
+	case s.forwardFor(name) != "":
+		network := "udp"
+		if isTCP {
+			network = "tcp"
+		}
+		c := &dns.Client{Net: network, Timeout: 2 * time.Second}
+		resp, _, err := c.Exchange(req, s.forwardFor(name))
+		if err != nil {
+			m.Rcode = dns.RcodeServerFailure
+			break
+		}
+		resp.Id = req.Id
+		m = resp
 	default:
 		s.answer(m, q, name, qtype)
 	}

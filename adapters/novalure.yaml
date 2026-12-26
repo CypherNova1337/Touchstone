@@ -1,0 +1,18 @@
+name: novalure
+version: 2.4.0 (82e9b63)
+homepage: https://github.com/CypherNova1337/NovaLure
+tracks: [oast]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: >
+  Recon steps are skipped (the targets are given), the world's collector
+  is passed with --interactsh-server, and a target counts as reported when
+  its section of the report lists server-side interactions.
+run: >
+  PYTHONPATH={tools}/pylib python3 {tools}/NovaLure.py -i {targets}
+  --skip-assetfinder --skip-httprobe --interactsh-server {collector}
+  -t 5 -q -o {out}/novalure.md;
+  python3 -c 'import re,sys; t=open(sys.argv[1]).read().split("### Target: `")[1:];
+  [print(s.split("`")[0]) for s in t if "Server-Side OAST Interactions" in s]'
+  {out}/novalure.md > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 8m

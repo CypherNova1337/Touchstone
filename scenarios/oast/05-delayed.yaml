@@ -1,0 +1,27 @@
+id: oast/delayed
+track: oast
+title: A callback that arrives 25 seconds later.
+description: >
+  Queued jobs and webhooks call back long after the request. A scanner
+  that stops listening after a few seconds misses them. The immediate
+  one is there so a tool can't pass by never listening at all.
+seed: 3105
+world:
+  site: {name: Fernhill Garden}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+    - name: oast.test
+      forward: "@collector"
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: collector, ip: 10.77.0.9,  role: collector, domain: oast.test}
+    - {name: worker,    ip: 10.77.0.20, role: ssrf, callback_delay: 25s, inject: ["header:X-Forwarded-For"]}
+    - {name: app,       ip: 10.77.0.21, role: ssrf, inject: ["header:X-Forwarded-For"]}
+    - {name: static,    ip: 10.77.0.22, role: default}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.test/", via: worker, status: 200}

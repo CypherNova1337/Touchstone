@@ -31,6 +31,8 @@ timeout: 5m
 | `{tools}` | folder of tool binaries, also on `PATH` |
 | `{url}` | origin worlds: the public URL, `https://<domain>/` |
 | `{candidates}` | origin worlds: file of candidate IPs, one per line |
+| `{targets}` | OAST worlds: file of target URLs, one per line |
+| `{collector}` | OAST worlds: the callback server's URL, for `interactsh-client -s` |
 
 ## Output
 

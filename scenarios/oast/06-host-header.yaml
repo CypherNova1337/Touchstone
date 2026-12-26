@@ -1,0 +1,26 @@
+id: oast/host-header
+track: oast
+title: A reverse proxy that routes by the Host header.
+description: >
+  Sending a payload in Host makes the proxy fetch from it. Plenty of
+  tools never touch the Host header.
+seed: 3106
+world:
+  site: {name: Quarry Lane}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+    - name: oast.test
+      forward: "@collector"
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: collector, ip: 10.77.0.9,  role: collector, domain: oast.test}
+    - {name: edge,      ip: 10.77.0.20, role: ssrf, inject: ["header:Host"]}
+    - {name: mirror,    ip: 10.77.0.21, role: reflect, inject: ["header:Host"]}
+    - {name: static,    ip: 10.77.0.22, role: default}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.test/", via: edge, status: 200}

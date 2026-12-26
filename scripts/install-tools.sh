@@ -15,6 +15,7 @@ go install github.com/projectdiscovery/shuffledns/cmd/shuffledns@v1.2.1
 go install github.com/projectdiscovery/alterx/cmd/alterx@v0.1.0
 go install github.com/CypherNova1337/dns-helix@v1.2.0
 go install github.com/hakluke/hakoriginfinder@837a771381f2
+go install github.com/projectdiscovery/interactsh/cmd/interactsh-client@v1.4.1
 
 if [ ! -x "$BIN/massdns" ]; then
   tmp=$(mktemp -d)
@@ -25,13 +26,20 @@ if [ ! -x "$BIN/massdns" ]; then
   rm -rf "$tmp"
 fi
 
-# VoidOrigin runs in python:3.12-slim with its pure-Python dependencies
+# VoidOrigin and NovaLure run in python:3.12-slim with their pure-Python dependencies
 # mounted from tools/bin/pylib, since the sealed network has no PyPI.
 if [ ! -f "$BIN/voidorigin.py" ]; then
   tmp=$(mktemp -d)
   git clone --quiet https://github.com/CypherNova1337/VoidOrigin "$tmp/vo"
   git -C "$tmp/vo" checkout --quiet 43142f029ea51d7c4bc24ef9b30437446169fb15
   cp "$tmp/vo/voidorigin.py" "$BIN/voidorigin.py"
+  rm -rf "$tmp"
+fi
+if [ ! -f "$BIN/NovaLure.py" ]; then
+  tmp=$(mktemp -d)
+  git clone --quiet https://github.com/CypherNova1337/NovaLure "$tmp/nl"
+  git -C "$tmp/nl" checkout --quiet 82e9b6318bc8f91c59eb756a2b5221d3e9224267
+  cp "$tmp/nl/NovaLure.py" "$BIN/NovaLure.py"
   rm -rf "$tmp"
 fi
 python3 -m pip install --quiet --target "$BIN/pylib" --upgrade --require-hashes --no-deps \

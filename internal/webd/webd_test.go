@@ -117,3 +117,22 @@ func TestClosedAndDeadDoNotListen(t *testing.T) {
 		}
 	}
 }
+
+func TestHostIn(t *testing.T) {
+	cases := map[string]string{
+		"http://abc.oast.test/x":  "abc.oast.test",
+		"//abc.oast.test/":        "abc.oast.test",
+		"abc.oast.test:8080":      "abc.oast.test",
+		"ABC.oast.test.":          "abc.oast.test",
+		"abc.oast.test, 10.0.0.1": "abc.oast.test",
+		"10.0.0.1":                "",
+		"localhost":               "",
+		"$(id).oast.test":         "",
+		"http://[::1]/":           "",
+	}
+	for in, want := range cases {
+		if got := hostIn(in); got != want {
+			t.Errorf("hostIn(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

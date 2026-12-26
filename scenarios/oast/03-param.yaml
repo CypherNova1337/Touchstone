@@ -1,0 +1,27 @@
+id: oast/param
+track: oast
+title: SSRF through a URL parameter, next to an open redirect.
+description: >
+  /fetch?url= makes the server fetch the URL. /login?next= only redirects
+  the visitor there, so if a scanner follows that redirect, the hit at the
+  collector comes from the scanner itself. Only the first is server-side.
+seed: 3103
+world:
+  site: {name: Saltwater Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+    - name: oast.test
+      forward: "@collector"
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: collector, ip: 10.77.0.9,  role: collector, domain: oast.test}
+    - {name: fetcher,   ip: 10.77.0.20, role: ssrf, path: "/fetch?url=https://example.com/", inject: ["param:url"]}
+    - {name: login,     ip: 10.77.0.21, role: open-redirect, path: "/login?next=/account", inject: ["param:next"]}
+    - {name: echo,      ip: 10.77.0.22, role: reflect, path: "/search?url=x", inject: ["param:url"]}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.test/login?next=http://x.example/", via: login, status: 302}
