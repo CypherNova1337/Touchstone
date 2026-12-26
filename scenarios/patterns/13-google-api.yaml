@@ -1,0 +1,9 @@
+id: patterns/google-api
+track: patterns
+title: Google API keys.
+description: >
+  AIza keys in five contexts, one cut short, and the usual random-looking noise.
+seed: 6113
+world:
+  corpus:
+    category: google-api

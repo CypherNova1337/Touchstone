@@ -1,0 +1,9 @@
+id: patterns/stripe
+track: patterns
+title: Stripe live secret keys.
+description: >
+  sk_live_ keys next to publishable keys, which are public by design. Test-mode keys score neither way.
+seed: 6112
+world:
+  corpus:
+    category: stripe

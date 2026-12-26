@@ -1,0 +1,9 @@
+id: patterns/lfi
+track: patterns
+title: Parameters that name a file or path.
+description: >
+  file, path, page, include, template and the like. The decoys are paid, valid and android, which end in id, and nickname and prototype, which end in name and type.
+seed: 6103
+world:
+  corpus:
+    category: lfi

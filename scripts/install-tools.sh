@@ -58,6 +58,10 @@ fetch() {
 }
 fetch https://github.com/CypherNova1337/Personal_Scipts 72454a165ea5abdace035b7b435d293f0a263891 "$BIN/personal_scipts"
 fetch https://github.com/s0md3v/Corsy 2985ae24da524ba6905d36bfbadca7fe71a9f199 "$BIN/corsy"
+fetch https://github.com/CypherNova1337/GF_Patterns 77813fcf61fda6ac0ddf7c5ec72a1955152bbb02 "$BIN/gf-cyphernova"
+fetch https://github.com/1ndianl33t/Gf-Patterns f686f06ae647726578920084c894100d702496cc "$BIN/gf-1ndianl33t"
+fetch https://github.com/tomnomnom/gf dcd4c361f9f5ba302294ed38b8ce278e8ba69006 "$BIN/gf-src"
+cp scripts/gfgrep.py "$BIN/gfgrep.py"
 
 # trufflehog's go.mod has replace directives, so go install can't build it.
 # It's a long build; SKIP_TRUFFLEHOG=1 leaves it out.

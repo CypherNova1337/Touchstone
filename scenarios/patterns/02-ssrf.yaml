@@ -1,0 +1,9 @@
+id: patterns/ssrf
+track: patterns
+title: Parameters that take a URL or host for the server to fetch.
+description: >
+  url, uri, host, callback, proxy, feed and the like, next to ghost, opposite and photo, which an unanchored (host|site|to)= also catches.
+seed: 6102
+world:
+  corpus:
+    category: ssrf

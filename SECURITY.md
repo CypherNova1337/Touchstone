@@ -64,6 +64,8 @@ command is validated when the file loads:
 - generated file names are plain names (one leading dot allowed, for
   `.env`), sizes are capped at 8 MB, and only known secret and decoy
   kinds are accepted;
+- corpus categories come from a fixed list, and listed lines are single
+  lines of up to 4 KB;
 - wordlists are read from inside the repository only;
 - adapter names become folder names and are checked; output files must
   be a plain name inside `{out}`; images can't smuggle in flags.

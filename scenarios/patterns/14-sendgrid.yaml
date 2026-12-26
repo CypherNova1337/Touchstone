@@ -1,0 +1,9 @@
+id: patterns/sendgrid
+track: patterns
+title: SendGrid API keys.
+description: >
+  SG. keys in five contexts among hashes, UUIDs and ordinary text.
+seed: 6114
+world:
+  corpus:
+    category: sendgrid

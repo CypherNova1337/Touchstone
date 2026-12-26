@@ -42,7 +42,9 @@ calling itself. For misconfiguration scanners: APIs with broken CORS
 checks next to ones that only look broken, redirect parameters that
 split responses, and proxies that drop headers when asked. For secret
 scanners: 3 MB single-line bundles and source maps with live-format keys
-buried among example keys, hashes and placeholders. Touchstone runs a
+buried among example keys, hashes and placeholders. For gf pattern
+collections: corpora where every line is known to be a match or a near
+miss. Touchstone runs a
 tool inside each world on a sealed Docker network, grades every answer,
 and tells you exactly what it got wrong and why.
 
@@ -130,7 +132,7 @@ On macOS, build a linux copy for the range containers and pass it with
 
 ## Scenarios
 
-Forty-five worlds ship today in seven tracks. `touchstone list` prints
+Sixty-two worlds ship today in eight tracks. `touchstone list` prints
 them, and `touchstone truth FILE` prints a DNS world's answer key.
 
 ### DNS: subdomain brute force and permutation
@@ -221,6 +223,20 @@ real secrets. Every value comes from the seed; none of them work.
 | `secrets/key-material` | A real-format RSA private key and a JWT inside JavaScript strings |
 | `secrets/hard-mode` | Twelve secrets and fifteen decoys over a 3 MB bundle, its map and an env file |
 
+### Patterns: gf pattern collections
+
+Each world is one category and a corpus of one-line cases, a file each.
+The tool has to say which files a pattern for that category should
+match. Parameter categories test that a pattern finds the name as a
+parameter and not inside `?photo=` or `/redirect/`; secret categories
+test real formats against example keys, placeholders, shortened tokens
+and plain English.
+
+| Scenarios | Category |
+|---|---|
+| `patterns/redirect`, `ssrf`, `lfi`, `rce`, `ssti`, `idor` | Parameter names, against names that only end the same way, and the same words in paths and values |
+| `patterns/aws-keys`, `github`, `gitlab`, `slack-token`, `slack-webhook`, `stripe`, `google-api`, `sendgrid`, `npm`, `jwt`, `private-key` | Tokens in JavaScript, JSON, env files, query strings and on their own, against decoys |
+
 ## Tools
 
 | Adapter | Tool | Mode |
@@ -242,6 +258,9 @@ real secrets. Every value comes from the seed; none of them work.
 | `secretscan` | [secretscan](https://github.com/CypherNova1337/Personal_Scipts) | rules plus entropy, redacted output |
 | `gitleaks` | [gitleaks](https://github.com/gitleaks/gitleaks) v8.30.1 | directory mode, default rules |
 | `trufflehog` | [trufflehog](https://github.com/trufflesecurity/trufflehog) v3.100.1 | filesystem mode, no verification |
+| `gf-cyphernova` | [GF_Patterns](https://github.com/CypherNova1337/GF_Patterns) | gf patterns, run the way gf runs them |
+| `gf-1ndianl33t` | [Gf-Patterns](https://github.com/1ndianl33t/Gf-Patterns) | gf parameter patterns |
+| `gf-examples` | [gf](https://github.com/tomnomnom/gf) examples | the patterns that ship with gf |
 
 Each adapter is a short YAML file that says how to start the tool and
 where its answers end up, using the settings the tool's own docs
@@ -323,7 +342,7 @@ regressions against your main branch.
 | `touchstone diff OLD NEW` | Pair-by-pair changes between two result folders; exits 3 on a regression |
 | `touchstone report [-rescore] DIR` | Rebuild scorecards, optionally re-grading every run from its saved output |
 | `touchstone list` | The scenario catalogue |
-| `touchstone truth FILE` | A world's answer key; `-files DIR` writes a secrets world's files out |
+| `touchstone truth FILE` | A world's answer key; `-files DIR` writes a secrets or patterns world's files out |
 | `touchstone selftest [PATH]` | Check worlds behave as written |
 | `touchstone serve FILE` | Run a world's resolvers on loopback so you can poke at it with `dig` |
 
@@ -340,7 +359,8 @@ sealed and needs permission to bind port 53.
 - [x] **0.3** Origin discovery track: web hosts, look-alike shops, redirectors, wildcard certificates, tarpits
 - [x] **0.4** OAST track: an interactsh-compatible collector, SSRF targets, open-redirect and reflection decoys, delayed callbacks
 - [x] **0.5** Web misconfiguration tracks (CORS, CRLF, hop-by-hop) and a secrets track: bundles, source maps, env files
-- [ ] **0.6** Known-answer tests for pattern files (gf, nuclei matchers)
+- [x] **0.6** Known-answer tests for gf pattern collections
+- [ ] **0.7** Nuclei templates against the web worlds
 - [ ] **1.0** Frozen scenario format, holdout seeds, first public scorecard with maintainer-reviewed adapters
 
 ## FAQ

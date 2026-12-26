@@ -13,6 +13,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/CypherNova1337/touchstone/internal/corpus"
 	"github.com/CypherNova1337/touchstone/internal/secrets"
 )
 
@@ -37,12 +38,37 @@ type World struct {
 	Resolvers []Resolver     `yaml:"resolvers"`
 	Site      Site           `yaml:"site"`
 	Hosts     []WebHost      `yaml:"hosts"`
-	Files     []secrets.File `yaml:"files"` // secrets worlds: generated files handed to the tool
+	Files     []secrets.File `yaml:"files"`  // secrets worlds: generated files handed to the tool
+	Corpus    *corpus.Spec   `yaml:"corpus"` // patterns worlds: one-line cases, a file each
 }
 
 // FilesOnly reports a world with nothing to talk to, just files to read.
 func (s *Scenario) FilesOnly() bool {
-	return len(s.World.Files) > 0 && len(s.World.Resolvers) == 0 && len(s.World.Hosts) == 0
+	return (len(s.World.Files) > 0 || s.World.Corpus != nil) && len(s.World.Resolvers) == 0 && len(s.World.Hosts) == 0
+}
+
+func (s *Scenario) validateCorpus() error {
+	c := s.World.Corpus
+	if c == nil {
+		return nil
+	}
+	if len(s.World.Files) > 0 {
+		return fmt.Errorf("a world has either files or a corpus, not both")
+	}
+	if !corpus.Known(c.Category) {
+		return fmt.Errorf("corpus: unknown category %q (one of %s)", c.Category, strings.Join(corpus.Categories(), ", "))
+	}
+	for _, list := range [][]string{c.Match, c.NoMatch, c.Neutral} {
+		if len(list) > 1000 {
+			return fmt.Errorf("corpus: at most 1000 listed lines of each kind")
+		}
+		for _, l := range list {
+			if l == "" || len(l) > 4096 || strings.ContainsAny(l, "\r\n\x00") {
+				return fmt.Errorf("corpus: listed lines must be one non-empty line of up to 4 KB: %q", l)
+			}
+		}
+	}
+	return nil
 }
 
 var fileNameRe = regexp.MustCompile(`^\.?[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
@@ -377,7 +403,11 @@ func (s *Scenario) validate() error {
 	if err := s.validateFiles(); err != nil {
 		return err
 	}
-	if len(s.World.Zones) == 0 && len(s.World.Files) == 0 {
+	if err := s.validateCorpus(); err != nil {
+		return err
+	}
+	fileWorld := len(s.World.Files) > 0 || s.World.Corpus != nil
+	if len(s.World.Zones) == 0 && !fileWorld {
 		return fmt.Errorf("no zones")
 	}
 	if s.Subnet == "" {
@@ -428,7 +458,7 @@ func (s *Scenario) validate() error {
 			}
 		}
 	}
-	if len(s.World.Resolvers) == 0 && len(s.World.Files) == 0 {
+	if len(s.World.Resolvers) == 0 && !fileWorld {
 		return fmt.Errorf("no resolvers")
 	}
 	if s.Input.Domain == "" && len(s.World.Zones) > 0 {

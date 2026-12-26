@@ -1,0 +1,9 @@
+id: patterns/github
+track: patterns
+title: GitHub personal access tokens, classic and fine-grained.
+description: >
+  Real-format tokens in five contexts, next to an all-x placeholder, a shortened token, and prose that mentions GitHub tokens.
+seed: 6108
+world:
+  corpus:
+    category: github

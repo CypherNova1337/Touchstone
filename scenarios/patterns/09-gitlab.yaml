@@ -1,0 +1,9 @@
+id: patterns/gitlab
+track: patterns
+title: GitLab personal access tokens.
+description: >
+  glpat- tokens in five contexts, a truncated one, and lines that only look random.
+seed: 6109
+world:
+  corpus:
+    category: gitlab

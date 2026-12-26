@@ -105,6 +105,18 @@ together with its secret. Each value counts once.
 The silent-failure check here only asks whether the tool reported
 nothing while there was something to find.
 
+## Patterns worlds
+
+Every reported line is reduced to the case file it names
+(`case-0042.txt`), and each case counts once. A case that should match is
+found; a decoy is wrong, named after its kind (`decoy-collision`,
+`decoy-path`, `decoy-aws-example`, `decoy-prose`, ...); anything that
+names no case is `not-a-case`.
+
+Recall in parameter categories is measured against a deliberately short
+list of names. A collection that lists more names loses nothing for it,
+since extra names don't appear in the corpus.
+
 ## Metrics
 
 | Metric | Definition |

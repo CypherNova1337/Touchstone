@@ -1,0 +1,9 @@
+id: patterns/rce
+track: patterns
+title: Parameters that end up in a command.
+description: >
+  cmd, exec, ping, run, shell and the like, next to zip, tip, blog, catalog, zipcode and barcode.
+seed: 6104
+world:
+  corpus:
+    category: rce

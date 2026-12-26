@@ -1,0 +1,9 @@
+id: patterns/slack-token
+track: patterns
+title: Slack bot tokens.
+description: >
+  xoxb- tokens in five contexts among hashes, UUIDs and ordinary text.
+seed: 6110
+world:
+  corpus:
+    category: slack-token

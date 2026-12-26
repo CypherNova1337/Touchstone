@@ -1,0 +1,11 @@
+name: gf-1ndianl33t
+version: f686f06
+homepage: https://github.com/1ndianl33t/Gf-Patterns
+tracks: [patterns]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: Parameter patterns only; categories without a file report nothing.
+run: >
+  f={tools}/gf-1ndianl33t/{category}.json;
+  if [ -f "$f" ]; then python3 {tools}/gfgrep.py "$f" {files}; fi > {out}/matched.txt
+output: {file: matched.txt, format: lines}
+timeout: 2m

@@ -34,6 +34,7 @@ flowchart LR
 | `internal/dnsd` | A resolver serving one world over UDP and TCP, with hijacking, packet loss, SERVFAIL, rate limits and forced truncation layered on top |
 | `internal/webd` | Web hosts: generated shops, look-alikes, redirectors, default pages, tarpits, per-host TLS certificates, SSRF targets, CORS policies, raw CRLF responses and hop-by-hop backends |
 | `internal/oastd` | The callback collector for OAST worlds: the interactsh register/poll protocol with RSA-OAEP and AES-CTR, DNS and HTTP listeners, and its own log of every callback |
+| `internal/corpus` | Patterns worlds: seeded one-line cases per category, matches and near misses |
 | `internal/secrets` | Secrets worlds: seeded secrets and decoys in real formats, and the bundles, source maps and env files they are planted in |
 | `internal/world` | Starts a whole world in one process, for self-tests, the test suite and `touchstone serve` |
 | `internal/selftest` | Probes that prove a world behaves as written before anything is scored |

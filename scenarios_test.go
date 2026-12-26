@@ -36,6 +36,12 @@ func TestScenariosSelfTest(t *testing.T) {
 			t.Errorf("%s: id %q already used by %s", f, s.ID, prev)
 		}
 		ids[s.ID] = f
+		if s.World.Corpus != nil {
+			if _, ok := selftest.Run(s, nil); !ok {
+				t.Errorf("%s: corpus contradicts itself", s.ID)
+			}
+			continue
+		}
 		if s.FilesOnly() {
 			checkFiles(t, s)
 			continue

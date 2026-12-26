@@ -1,0 +1,11 @@
+name: gf-examples
+version: dcd4c36 (gf)
+homepage: https://github.com/tomnomnom/gf
+tracks: [patterns]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: The examples that ship with gf; categories without a file report nothing.
+run: >
+  f={tools}/gf-src/examples/{category}.json;
+  if [ -f "$f" ]; then python3 {tools}/gfgrep.py "$f" {files}; fi > {out}/matched.txt
+output: {file: matched.txt, format: lines}
+timeout: 2m

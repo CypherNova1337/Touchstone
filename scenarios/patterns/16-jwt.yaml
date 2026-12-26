@@ -1,0 +1,9 @@
+id: patterns/jwt
+track: patterns
+title: JSON Web Tokens.
+description: >
+  Signed tokens in five contexts. The decoys include plain sentences with words like kids and algorithm, which keyword patterns for alg and kid match.
+seed: 6116
+world:
+  corpus:
+    category: jwt

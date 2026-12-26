@@ -1,0 +1,9 @@
+id: patterns/private-key
+track: patterns
+title: PEM private keys.
+description: >
+  RSA private keys escaped onto one line in code, JSON and env files, next to prose that only talks about keys.
+seed: 6117
+world:
+  corpus:
+    category: private-key

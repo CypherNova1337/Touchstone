@@ -1,0 +1,9 @@
+id: patterns/npm
+track: patterns
+title: npm access tokens.
+description: >
+  npm_ tokens in five contexts, a truncated one, and noise.
+seed: 6115
+world:
+  corpus:
+    category: npm
