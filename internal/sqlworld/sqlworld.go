@@ -106,10 +106,14 @@ func DSN(addr string) string {
 }
 
 // Docker runs a command and returns its trimmed output.
+// Only stdout is the result: docker run writes pull progress to stderr.
 func Docker(args ...string) (string, error) {
-	out, err := exec.Command("docker", args...).CombinedOutput()
+	var stderr strings.Builder
+	cmd := exec.Command("docker", args...)
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
 	if err != nil {
-		return "", fmt.Errorf("docker %s: %w: %s", args[0], err, strings.TrimSpace(string(out)))
+		return "", fmt.Errorf("docker %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
 	return strings.TrimSpace(string(out)), nil
 }
