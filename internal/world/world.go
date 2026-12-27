@@ -6,6 +6,8 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
@@ -123,4 +125,23 @@ func (r *Running) Stop() {
 	for _, s := range r.Collectors {
 		s.Stop()
 	}
+}
+
+// WriteTraces saves every server's trace into dir, named like the stats
+// files of a docker run.
+func (r *Running) WriteTraces(dir string) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	for name, s := range r.DNS {
+		if err := s.WriteTrace(filepath.Join(dir, name+".trace.jsonl")); err != nil {
+			return err
+		}
+	}
+	for name, s := range r.Web {
+		if err := s.WriteTrace(filepath.Join(dir, "web-"+name+".trace.jsonl")); err != nil {
+			return err
+		}
+	}
+	return nil
 }

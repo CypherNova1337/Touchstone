@@ -1,18 +1,22 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/CypherNova1337/touchstone/internal/corpus"
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
+	"github.com/CypherNova1337/touchstone/internal/explain"
 	"github.com/CypherNova1337/touchstone/internal/oastd"
 	"github.com/CypherNova1337/touchstone/internal/report"
 	"github.com/CypherNova1337/touchstone/internal/runner"
@@ -21,6 +25,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/secrets"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
 	"github.com/CypherNova1337/touchstone/internal/site"
+	"github.com/CypherNova1337/touchstone/internal/trace"
 	"github.com/CypherNova1337/touchstone/internal/webd"
 	"github.com/CypherNova1337/touchstone/internal/world"
 	"github.com/CypherNova1337/touchstone/internal/zone"
@@ -570,4 +575,73 @@ func cmdSite(args []string) error {
 	}
 	fmt.Printf("site written to %s\n", *out)
 	return nil
+}
+
+func cmdExplain(args []string) error {
+	fs := flag.NewFlagSet("explain", flag.ExitOnError)
+	asJSON := fs.Bool("json", false, "print JSON instead of text")
+	tool := fs.String("tool", "", "only runs of this tool")
+	scen := fs.String("scenario", "", "only runs of this scenario ID")
+	all := fs.Bool("all", false, "include runs with nothing wrong or missed")
+	examples := fs.Int("examples", 3, "answers shown for each reason")
+	fs.Parse(args)
+	if fs.NArg() != 1 {
+		return fmt.Errorf("usage: touchstone explain [-tool NAME] [-scenario ID] [-json] RESULTS_OR_RUN_DIR")
+	}
+	results, err := report.Load(fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	var reports []explain.Report
+	for i := range results {
+		res := &results[i]
+		if (*tool != "" && res.Tool != *tool) || (*scen != "" && res.Scenario != *scen) || res.Error != "" {
+			continue
+		}
+		if !*all && len(res.Score.Wrong) == 0 && len(res.Score.Missed) == 0 {
+			continue
+		}
+		s, err := runner.LoadWorld(res)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%s: %v\n", res.Dir, err)
+			continue
+		}
+		rep := explain.Build(res, s, readTraces(filepath.Join(res.Dir, "range")))
+		rep.Examples = *examples
+		reports = append(reports, rep)
+	}
+	if *asJSON {
+		b, _ := json.MarshalIndent(reports, "", "  ")
+		fmt.Println(string(b))
+		return nil
+	}
+	if len(reports) == 0 {
+		fmt.Println("nothing to explain: every matching run found everything and reported nothing wrong")
+	}
+	for i, r := range reports {
+		if i > 0 {
+			fmt.Println(strings.Repeat("─", 72))
+		}
+		fmt.Print(r.Text())
+	}
+	return nil
+}
+
+// readTraces loads a run's trace files. The folder may come from someone
+// else, so links are not followed and every file is read with a cap.
+func readTraces(dir string) []trace.Event {
+	matches, _ := filepath.Glob(filepath.Join(dir, "*.trace.jsonl"))
+	var out []trace.Event
+	for _, p := range matches {
+		f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+		if err != nil {
+			continue
+		}
+		if st, err := f.Stat(); err == nil && st.Mode().IsRegular() {
+			out = append(out, trace.Read(io.LimitReader(f, 64<<20), trace.Max+1)...)
+		}
+		f.Close()
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].T < out[j].T })
+	return out
 }

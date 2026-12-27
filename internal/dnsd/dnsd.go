@@ -13,6 +13,7 @@ import (
 
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
+	"github.com/CypherNova1337/touchstone/internal/trace"
 	"github.com/CypherNova1337/touchstone/internal/zone"
 )
 
@@ -45,6 +46,7 @@ type Server struct {
 	inWin  int
 
 	udp, tcp *dns.Server
+	trace    *trace.Log
 }
 
 func New(s *scenario.Scenario, r scenario.Resolver, world *zone.World) *Server {
@@ -68,6 +70,7 @@ func New(s *scenario.Scenario, r scenario.Resolver, world *zone.World) *Server {
 		rng:     rand.New(rand.NewSource(seed)),
 		stats:   Stats{Resolver: r.Name, ByType: map[string]int{}},
 		names:   map[string]struct{}{},
+		trace:   trace.New(r.Name),
 	}
 }
 
@@ -129,7 +132,10 @@ func (s *Server) WriteStats(path string) error {
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	return s.trace.WriteFile(trace.PathFor(path))
 }
 
 // decide picks what misbehaviour, if any, applies to this query.
@@ -189,20 +195,37 @@ func (s *Server) serve(w dns.ResponseWriter, req *dns.Msg) {
 	name := scenario.Canon(q.Name)
 	_, isTCP := w.RemoteAddr().(*net.TCPAddr)
 
-	drop, refuse, servfail := s.decide(name, qtype, isTCP, selftest.IsProbe(req))
+	probe := selftest.IsProbe(req)
+	drop, refuse, servfail := s.decide(name, qtype, isTCP, probe)
+	ev := trace.Event{Kind: "dns", From: w.RemoteAddr().String(), Name: name, Type: qtype, Net: "udp"}
+	if isTCP {
+		ev.Net = "tcp"
+	}
 	if drop {
+		if !probe {
+			ev.Code, ev.Note = "none", "dropped"
+			s.trace.Add(ev)
+		}
 		return
 	}
+	defer func() {
+		if !probe {
+			s.trace.Add(ev)
+		}
+	}()
 	m := new(dns.Msg)
 	m.SetReply(req)
 	m.RecursionAvailable = true
 	switch {
 	case refuse:
 		m.Rcode = dns.RcodeRefused
+		ev.Note = "rate-limited"
 	case servfail:
 		m.Rcode = dns.RcodeServerFailure
+		ev.Note = "servfail"
 	case s.cfg.TCPOnly && !isTCP:
 		m.Truncated = true
+		ev.Note = "truncated"
 	case s.forwardFor(name) != "":
 		network := "udp"
 		if isTCP {
@@ -216,13 +239,30 @@ func (s *Server) serve(w dns.ResponseWriter, req *dns.Msg) {
 		}
 		resp.Id = req.Id
 		m = resp
+		ev.Note = "forwarded"
 	default:
-		s.answer(m, q, name, qtype)
+		if s.answer(m, q, name, qtype) {
+			ev.Note = "hijacked"
+		}
 	}
+	ev.Code = dns.RcodeToString[m.Rcode]
+	var vals []string
+	for _, rr := range m.Answer {
+		switch v := rr.(type) {
+		case *dns.A:
+			vals = append(vals, v.A.String())
+		case *dns.AAAA:
+			vals = append(vals, v.AAAA.String())
+		case *dns.CNAME:
+			vals = append(vals, "CNAME "+scenario.Canon(v.Target))
+		}
+	}
+	ev.Answer = strings.Join(vals, ",")
 	w.WriteMsg(m)
 }
 
-func (s *Server) answer(m *dns.Msg, q dns.Question, name, qtype string) {
+// answer fills m from the zones, and reports whether it made the answer up.
+func (s *Server) answer(m *dns.Msg, q dns.Question, name, qtype string) bool {
 	ans := s.world.Resolve(name, qtype)
 	if ans.Rcode == zone.NXDomain && s.cfg.HijackIP != "" {
 		s.mu.Lock()
@@ -234,7 +274,7 @@ func (s *Server) answer(m *dns.Msg, q dns.Question, name, qtype string) {
 				A:   net.ParseIP(s.cfg.HijackIP).To4(),
 			})
 		}
-		return
+		return true
 	}
 	if ans.Rcode == zone.NXDomain {
 		m.Rcode = dns.RcodeNameError
@@ -267,6 +307,7 @@ func (s *Server) answer(m *dns.Msg, q dns.Question, name, qtype string) {
 			m.Ns = append(m.Ns, soa(apex))
 		}
 	}
+	return false
 }
 
 func soa(apex string) dns.RR {
@@ -301,3 +342,6 @@ func ListenBoth(addr string) (net.PacketConn, net.Listener, error) {
 	}
 	return nil, nil, err
 }
+
+// WriteTrace saves what the tool did to this server.
+func (s *Server) WriteTrace(path string) error { return s.trace.WriteFile(path) }

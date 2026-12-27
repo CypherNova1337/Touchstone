@@ -82,6 +82,16 @@ folder and output names that aren't plain file names. Scorecards escape
 everything that came from scenario files: HTML through Go's
 `html/template`, Markdown table cells explicitly.
 
+## Fuzzing
+
+Everything that reads input Touchstone doesn't control is fuzz-tested:
+the resolver (any DNS message a tool can send), the callback collector's
+API, every web host role, the output and trace parsers, and the scenario
+loader. CI fuzzes each of them on every push.
+
+Traces from a results folder are read without following links, as
+regular files only, with a size and event cap.
+
 ## Holdout keys
 
 The holdout key is read from a file, never from the command line, and

@@ -11,7 +11,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 )
 
-const version = "0.9.0"
+const version = "0.10.0"
 
 const usage = `touchstone %s: score recon tools against worlds with known answers
 
@@ -20,6 +20,7 @@ usage:
   touchstone diff OLD_RESULTS NEW_RESULTS                show what got better or worse
   touchstone report RESULTS_DIR                          rebuild scorecards from results
   touchstone site [-out DIR] RESULTS_DIR                 build the static scorecard site
+  touchstone explain [-tool NAME] RESULTS_DIR            show why each answer was wrong or missed
   touchstone list [PATH]                                 list scenarios
   touchstone selftest [PATH...]                          check scenarios behave as written
   touchstone truth SCENARIO                              print the answer key
@@ -44,6 +45,7 @@ func main() {
 		"diff":      cmdDiff,
 		"report":    cmdReport,
 		"site":      cmdSite,
+		"explain":   cmdExplain,
 		"list":      cmdList,
 		"selftest":  cmdSelftest,
 		"truth":     cmdTruth,

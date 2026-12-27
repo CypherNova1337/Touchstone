@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.10.0
+
+- Traffic traces: resolvers and web hosts record every query and request
+  a tool makes, with what they answered, into `range/*.trace.jsonl` (up to
+  100,000 events per server).
+- `touchstone explain` reads them back for every wrong or missed answer
+  and says what happened: never asked, every attempt failed, got a real
+  answer and left it out, believed a hijacked NXDOMAIN, never retried
+  truncated answers over TCP, asked for A when the host only has AAAA,
+  followed CNAMEs that loop, took a catch-all page for an exposed file,
+  stopped before a delayed callback. `-json` gives everything.
+- The scorecard site has a new look, a board of every tool's F1 on every
+  track, a precision/recall chart per track, and SVG badges per tool and
+  track for README files. Local HTML scorecards share the palette.
+- Fuzz tests for the resolver, the callback collector, every web host
+  role, the output and trace parsers and the scenario loader, run in CI.
+- Fixed: `report -rescore` lost track of where a Docker run had moved its
+  world, so origin answers were re-graded against the wrong addresses.
+  Results now record the run's subnet. Results from earlier versions
+  still can't be re-graded correctly in origin worlds.
+
 ## 0.9.0
 
 - Holdout seeds: `touchstone run -holdout KEYFILE` derives every world's

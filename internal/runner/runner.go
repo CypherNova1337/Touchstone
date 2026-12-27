@@ -57,6 +57,7 @@ type Result struct {
 	Seed         int64          `json:"seed"`
 	SeedOffset   int64          `json:"seed_offset"`
 	Holdout      string         `json:"holdout_key,omitempty"`
+	Subnet       string         `json:"subnet,omitempty"` // where the world was moved for this run
 	ScenarioPath string         `json:"scenario_path"`
 	Output       adapter.Output `json:"output"`
 	Dir          string         `json:"-"`
@@ -107,7 +108,7 @@ func Run(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job) (*Result, e
 	res := &Result{
 		Tool: a.Name, ToolVersion: a.Version, Reviewed: a.Reviewed,
 		Scenario: s.ID, Track: s.Track, Title: s.Title, When: time.Now(),
-		Run: j.Run, Seed: s.Seed, SeedOffset: j.SeedOffset, Holdout: j.Holdout, ScenarioPath: s.Path, Output: a.Output,
+		Run: j.Run, Seed: s.Seed, SeedOffset: j.SeedOffset, Holdout: j.Holdout, Subnet: j.Subnet, ScenarioPath: s.Path, Output: a.Output,
 	}
 	var err error
 	if o.Local {
@@ -195,7 +196,7 @@ func Rescore(dir string, res *Result) error {
 	if res.Error != "" && res.Command == "" {
 		return nil
 	}
-	s, err := scenario.LoadWith(res.ScenarioPath, scenario.Options{SeedOffset: res.SeedOffset})
+	s, err := LoadWorld(res)
 	if err != nil {
 		return err
 	}
@@ -349,7 +350,7 @@ func runLocal(a *adapter.Adapter, s *scenario.Scenario, o Options, dir string, r
 	for _, r := range s.World.Resolvers {
 		res.DNS = append(res.DNS, running.DNS[r.Name].Stats())
 	}
-	return nil
+	return running.WriteTraces(filepath.Join(dir, "range"))
 }
 
 func runCmd(ctx context.Context, cmd *exec.Cmd, dir string, res *Result) {
@@ -617,4 +618,17 @@ func category(s *scenario.Scenario) string {
 		return ""
 	}
 	return s.World.Corpus.Category
+}
+
+// LoadWorld loads a run's scenario as it was during the run: same seed,
+// same subnet. The scenario path must stay inside the current folder,
+// since result.json may come from someone else.
+func LoadWorld(res *Result) (*scenario.Scenario, error) {
+	if res.ScenarioPath == "" {
+		return nil, fmt.Errorf("result has no scenario path (made before 0.2.0)")
+	}
+	if p := filepath.Clean(res.ScenarioPath); filepath.IsAbs(p) || p == ".." || strings.HasPrefix(p, ".."+string(filepath.Separator)) {
+		return nil, fmt.Errorf("scenario path %q leaves the current folder; refusing to load it", res.ScenarioPath)
+	}
+	return scenario.LoadWith(res.ScenarioPath, scenario.Options{SeedOffset: res.SeedOffset, Subnet: res.Subnet})
 }

@@ -1,6 +1,7 @@
 package webd
 
 import (
+	"bufio"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -15,12 +16,14 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
+	"github.com/CypherNova1337/touchstone/internal/trace"
 )
 
 // Stats is written to the log file when the server stops.
@@ -33,6 +36,7 @@ type Stats struct {
 }
 
 type Server struct {
+	trace  *trace.Log
 	cfg    scenario.WebHost
 	site   string
 	domain string
@@ -66,6 +70,7 @@ func New(s *scenario.Scenario, h scenario.WebHost) *Server {
 		callbackDelay: cd,
 		sem:           make(chan struct{}, concurrentCallback),
 		done:          make(chan struct{}),
+		trace:         trace.New(h.Name),
 	}
 	if trusted := s.TrustedResolvers(); len(trusted) > 0 {
 		srv.resolver = net.JoinHostPort(trusted[0].IP, "53")
@@ -111,7 +116,7 @@ func (s *Server) Start(httpAddr, httpsAddr string) error {
 // range's servers open or feed them endless headers.
 func (s *Server) httpServer() *http.Server {
 	return &http.Server{
-		Handler:           http.HandlerFunc(s.handle),
+		Handler:           http.HandlerFunc(s.traced),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      s.delay + 30*time.Second,
@@ -151,7 +156,60 @@ func (s *Server) WriteStats(path string) error {
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
+	return s.trace.WriteFile(trace.PathFor(path))
+}
+
+// recorder notes the status and size of a response for the trace. It
+// passes Hijack through, since CRLF hosts write their responses by hand.
+type recorder struct {
+	http.ResponseWriter
+	code, n int
+}
+
+func (r *recorder) WriteHeader(code int) {
+	if r.code == 0 {
+		r.code = code
+	}
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	if r.code == 0 {
+		r.code = http.StatusOK
+	}
+	n, err := r.ResponseWriter.Write(b)
+	r.n += n
+	return n, err
+}
+
+func (r *recorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	h, ok := r.ResponseWriter.(http.Hijacker)
+	if !ok {
+		return nil, nil, fmt.Errorf("hijacking not supported")
+	}
+	r.code = -1
+	return h.Hijack()
+}
+
+func (s *Server) traced(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(selftest.ProbeHeader) != "" {
+		s.handle(w, r)
+		return
+	}
+	rec := &recorder{ResponseWriter: w}
+	s.handle(rec, r)
+	code := strconv.Itoa(rec.code)
+	switch rec.code {
+	case -1:
+		code = "raw"
+	case 0:
+		code = "none"
+	}
+	s.trace.Add(trace.Event{Kind: "http", From: r.RemoteAddr, Name: requestHost(r), Type: r.Method,
+		Path: r.URL.RequestURI(), Code: code, Bytes: rec.n})
 }
 
 func (s *Server) certificate() (tls.Certificate, error) {
@@ -307,3 +365,6 @@ func writeHTML(w http.ResponseWriter, code int, body string) {
 	w.WriteHeader(code)
 	w.Write([]byte(body))
 }
+
+// WriteTrace saves what the tool did to this server.
+func (s *Server) WriteTrace(path string) error { return s.trace.WriteFile(path) }
