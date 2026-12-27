@@ -134,6 +134,10 @@ arrives.
   recorded; `touchstone explain` says why each answer was wrong or missed.
 - **Fuzzed.** Everything that reads input from a tool, a scenario or a
   results folder is fuzz-tested, in CI on every push.
+- **Versioned formats with schemas.** Scenarios, adapters, results and
+  scorecards carry a format number and a published JSON Schema, and
+  `touchstone lint` checks files before they're used. See
+  [docs/formats.md](docs/formats.md).
 - **Parallel when you want it.** `-parallel 6` gives each
   worker its own /24, so 252 runs take a little over two minutes.
 - **Scorecards in Markdown, HTML and JSON**, `diff` between any two runs,
@@ -428,6 +432,7 @@ regressions against your main branch.
 | `touchstone list` | The scenario catalogue |
 | `touchstone truth FILE` | A world's answer key: names, hosts, exposures, takeovers or planted values; `-files DIR` writes a secrets or patterns world's files out |
 | `touchstone selftest [PATH]` | Check worlds behave as written |
+| `touchstone lint [-strict] [PATH]` | Check scenario and adapter files: everything a run would refuse, and what makes a poor world |
 | `touchstone serve FILE` | Run a world's resolvers on loopback so you can poke at it with `dig` |
 
 Exit codes: `0` fine, `1` Touchstone couldn't run, `3` a gate or diff failed.
@@ -448,7 +453,8 @@ sealed and needs permission to bind port 53.
 - [x] **0.8** Exposure and takeover tracks, with nuclei and baseline adapters
 - [x] **0.9** Holdout seeds, shuffled addresses, seeded hostnames in web worlds, and a scorecard site per release
 - [x] **0.10** Traffic traces and `explain`, the scorecard board, precision/recall charts and badges, fuzzing
-- [ ] **1.0** Frozen scenario format and result schema, maintainer-reviewed adapters
+- [x] **0.11** Versioned file formats, published JSON Schemas, `touchstone lint`
+- [ ] **1.0** Maintainer-reviewed adapters, and many more worlds
 
 ## FAQ
 

@@ -37,6 +37,7 @@ usage:
   touchstone explain [-tool NAME] RESULTS_DIR            show why each answer was wrong or missed
   touchstone list [PATH]                                 list scenarios
   touchstone selftest [PATH...]                          check scenarios behave as written
+  touchstone lint [-strict] [PATH...]                    check scenario and adapter files
   touchstone truth SCENARIO                              print the answer key
   touchstone serve SCENARIO                              run a world's resolvers for manual testing
   touchstone version
@@ -60,6 +61,7 @@ func main() {
 		"report":    cmdReport,
 		"site":      cmdSite,
 		"explain":   cmdExplain,
+		"lint":      cmdLint,
 		"list":      cmdList,
 		"selftest":  cmdSelftest,
 		"truth":     cmdTruth,

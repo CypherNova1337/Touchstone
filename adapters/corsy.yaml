@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
 name: corsy
 version: 2985ae2
 homepage: https://github.com/s0md3v/Corsy

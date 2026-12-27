@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
 id: origin/root-redirect
 track: origin
 title: The site lives at /en/, and both front and origin redirect there.

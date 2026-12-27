@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
 id: crlf/path
 track: crlf
 title: The request path copied into a response header.

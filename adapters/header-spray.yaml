@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
 name: header-spray
 version: interactsh-client 1.4.1 + curl 8.11.1
 homepage: https://github.com/projectdiscovery/interactsh

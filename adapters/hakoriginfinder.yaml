@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
 name: hakoriginfinder
 version: 837a771 (2026-08-05)
 homepage: https://github.com/hakluke/hakoriginfinder

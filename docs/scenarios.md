@@ -1,5 +1,9 @@
 # Writing scenarios
 
+Start every scenario with the schema line and `format: 1` (see
+[formats.md](formats.md)), and run `touchstone lint` on it before
+`touchstone selftest`.
+
 A scenario is one YAML file. It describes a small DNS world, what the tool
 gets handed, and how to tell right answers from wrong ones. Look at the
 files in `scenarios/dns/` for working examples.

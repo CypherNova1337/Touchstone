@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
 id: hbh/dynamic
 track: hbh
 title: Busy dynamic pages and one real hop-by-hop bug.

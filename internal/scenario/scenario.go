@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -18,7 +19,12 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/secrets"
 )
 
+// Format is the version of the scenario file format this Touchstone reads.
+// A file without a format field is read as format 1.
+const Format = 1
+
 type Scenario struct {
+	Format      int     `yaml:"format"` // file format version; 1 when missing
 	ID          string  `yaml:"id"`
 	Track       string  `yaml:"track"`
 	Title       string  `yaml:"title"`
@@ -114,7 +120,7 @@ type Site struct {
 type WebHost struct {
 	Name         string   `yaml:"name"`
 	IP           string   `yaml:"ip"`
-	Role         string   `yaml:"role"`          // front, origin, lookalike, unrelated, redirect, default, closed, dead
+	Role         string   `yaml:"role"`          // what the host plays; see docs/scenarios.md for each role
 	Site         string   `yaml:"site"`          // lookalike and unrelated: the other site's name
 	VhostOnly    bool     `yaml:"vhost_only"`    // serve the site only for the right Host header
 	RootRedirect string   `yaml:"root_redirect"` // answer / with a redirect here, e.g. /en/
@@ -440,6 +446,12 @@ func usableHost(ip net.IP, n *net.IPNet) bool {
 }
 
 func (s *Scenario) validate() error {
+	if s.Format > Format {
+		return fmt.Errorf("format %d is newer than this Touchstone reads (%d); upgrade Touchstone", s.Format, Format)
+	}
+	if s.Format < 0 {
+		return fmt.Errorf("format must be a positive version number")
+	}
 	if s.ID == "" {
 		return fmt.Errorf("missing id")
 	}
@@ -909,5 +921,38 @@ func (s *Scenario) shuffleHosts() {
 		if to, ok := moved[p.Expect]; ok {
 			s.Selftest[i].Expect = to
 		}
+	}
+}
+
+// Vocabulary lists the values a scenario field accepts, for schemas and
+// tooling. The validator uses the same tables.
+func Vocabulary() map[string][]string {
+	keys := func(m map[string]bool) []string {
+		var out []string
+		for k := range m {
+			out = append(out, k)
+		}
+		sort.Strings(out)
+		return out
+	}
+	cors := map[string]bool{}
+	for _, m := range []map[string]bool{corsVulnerable, corsNeutral, corsPolicies} {
+		for k := range m {
+			cors[k] = true
+		}
+	}
+	kinds := map[string]bool{}
+	for _, k := range ExposurePaths {
+		kinds[k] = true
+	}
+	return map[string][]string{
+		"WebHost.Role":     keys(webRoles),
+		"WebHost.CORS":     keys(cors),
+		"WebHost.CatchAll": keys(catchAlls),
+		"WebHost.Service":  keys(Services),
+		"WebHost.Expose":   keys(kinds),
+		"WebHost.CRLF":     {"raw", "unicode"},
+		"WebHost.Callback": {"dns", "http"},
+		"Record.Type":      {"A", "AAAA", "CNAME", "TXT"},
 	}
 }

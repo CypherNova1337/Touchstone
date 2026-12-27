@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
 id: oast/basic
 track: oast
 title: One backend fetches whatever host it finds in X-Forwarded-For.

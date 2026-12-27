@@ -17,6 +17,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/corpus"
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
 	"github.com/CypherNova1337/touchstone/internal/explain"
+	"github.com/CypherNova1337/touchstone/internal/lint"
 	"github.com/CypherNova1337/touchstone/internal/oastd"
 	"github.com/CypherNova1337/touchstone/internal/report"
 	"github.com/CypherNova1337/touchstone/internal/runner"
@@ -644,4 +645,33 @@ func readTraces(dir string) []trace.Event {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].T < out[j].T })
 	return out
+}
+
+func cmdLint(args []string) error {
+	fs := flag.NewFlagSet("lint", flag.ExitOnError)
+	strict := fs.Bool("strict", false, "treat warnings as errors")
+	fs.Parse(args)
+	paths := fs.Args()
+	if len(paths) == 0 {
+		paths = []string{"scenarios", "adapters"}
+	}
+	issues := lint.Files(paths)
+	errs, warns := 0, 0
+	for _, i := range issues {
+		fmt.Println(i)
+		if i.Error {
+			errs++
+		} else {
+			warns++
+		}
+	}
+	if errs == 0 && warns == 0 {
+		fmt.Println("no problems")
+		return nil
+	}
+	fmt.Printf("%d errors, %d warnings\n", errs, warns)
+	if errs > 0 || (*strict && warns > 0) {
+		return errGate
+	}
+	return nil
 }

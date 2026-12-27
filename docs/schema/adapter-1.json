@@ -1,0 +1,72 @@
+{
+  "$defs": {
+    "Output": {
+      "additionalProperties": false,
+      "properties": {
+        "field": {
+          "description": "jsonl key holding the hostname",
+          "type": "string"
+        },
+        "file": {
+          "description": "in {out}; empty means the tool's stdout",
+          "type": "string"
+        },
+        "format": {
+          "description": "lines (first field of each line) or jsonl",
+          "enum": [
+            "jsonl",
+            "lines"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "How to run one tool and read its answers. See docs/adapters.md.",
+  "properties": {
+    "format": {
+      "description": "file format version; 1 when missing",
+      "type": "integer"
+    },
+    "homepage": {
+      "type": "string"
+    },
+    "image": {
+      "description": "optional; otherwise the base image with tools/bin mounted",
+      "type": "string"
+    },
+    "maintainer_reviewed": {
+      "type": "boolean"
+    },
+    "name": {
+      "type": "string"
+    },
+    "notes": {
+      "type": "string"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    },
+    "run": {
+      "type": "string"
+    },
+    "timeout": {
+      "type": "string"
+    },
+    "tracks": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "version": {
+      "type": "string"
+    }
+  },
+  "title": "Touchstone adapter, format 1",
+  "type": "object"
+}

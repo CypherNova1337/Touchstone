@@ -1,8 +1,12 @@
 # Writing adapters
 
 An adapter tells touchstone how to start a tool and where to find its answers.
+Check one with `touchstone lint` before running it; [formats.md](formats.md)
+covers the schema and what the format number promises.
 
 ```yaml
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
 name: puredns
 version: v2.1.1
 homepage: https://github.com/d3mondev/puredns

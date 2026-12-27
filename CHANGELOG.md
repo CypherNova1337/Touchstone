@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.11.0
+
+- Scenarios, adapters, `result.json` and `scorecard.json` carry a
+  `format` number. A file newer than the running Touchstone is refused
+  with a message to upgrade; a file without one is read as format 1.
+  [docs/formats.md](docs/formats.md) says what format 1 promises.
+- JSON Schemas for all four in `docs/schema`, generated from the Go types
+  with their comments as descriptions, checked against the code by a
+  test, and published with the scorecard site. Every shipped scenario and
+  adapter names its schema on the first line, for editor checking and
+  completion.
+- `touchstone lint` checks scenario and adapter files: everything a run
+  would refuse, plus duplicate IDs, worlds with nothing to find or no
+  self-tests, hostnames that don't resolve to their host, unknown
+  placeholders and missing metadata. `-strict` fails on warnings; CI uses
+  it.
+
 ## 0.10.4
 
 - The version comes from the build: the tag for release builds and

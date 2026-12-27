@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
 name: massdns
 version: v1.1.0
 homepage: https://github.com/blechschmidt/massdns

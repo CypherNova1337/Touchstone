@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -46,7 +47,11 @@ type Job struct {
 	Holdout    string // fingerprint of the holdout key the seed came from, if any
 }
 
+// ResultFormat is the version of result.json this Touchstone writes.
+const ResultFormat = 1
+
 type Result struct {
+	Format       int            `json:"format"` // result.json version
 	Tool         string         `json:"tool"`
 	ToolVersion  string         `json:"tool_version"`
 	Reviewed     bool           `json:"maintainer_reviewed"`
@@ -108,7 +113,7 @@ func Run(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job) (*Result, e
 	res := &Result{
 		Tool: a.Name, ToolVersion: a.Version, Reviewed: a.Reviewed,
 		Scenario: s.ID, Track: s.Track, Title: s.Title, When: time.Now(),
-		Run: j.Run, Seed: s.Seed, SeedOffset: j.SeedOffset, Holdout: j.Holdout, Subnet: j.Subnet, ScenarioPath: s.Path, Output: a.Output,
+		Format: ResultFormat, Run: j.Run, Seed: s.Seed, SeedOffset: j.SeedOffset, Holdout: j.Holdout, Subnet: j.Subnet, ScenarioPath: s.Path, Output: a.Output,
 	}
 	var err error
 	if o.Local {
@@ -631,4 +636,14 @@ func LoadWorld(res *Result) (*scenario.Scenario, error) {
 		return nil, fmt.Errorf("scenario path %q leaves the current folder; refusing to load it", res.ScenarioPath)
 	}
 	return scenario.LoadWith(res.ScenarioPath, scenario.Options{SeedOffset: res.SeedOffset, Subnet: res.Subnet})
+}
+
+// Placeholders lists every {name} an adapter command may use.
+func Placeholders() []string {
+	var out []string
+	for k := range vars(&scenario.Scenario{}, "/in", "/out", "/tools", "") {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
