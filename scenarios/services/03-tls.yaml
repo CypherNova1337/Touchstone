@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: services/tls
+track: services
+title: TLS on odd ports, and plain HTTP on 443.
+description: >
+  HTTPS on 8443, 4443 and 9443, IMAP over TLS on 993, and plain HTTP on
+  443. A scanner has to try a handshake to tell them apart.
+seed: 9203
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: tls, ip: 10.77.0.20, role: ports, ports: ["8443 https", "4443 https", "9443 https", "993 imaps", "443 http"]}
+input:
+  domain: shop.test
+selftest:
+  - {via: tls, port: 443, send: "GET / HTTP/1.0\r\n", contains: nginx}
+  - {via: tls, port: 8443}

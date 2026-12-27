@@ -1,6 +1,7 @@
 package touchstone
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -62,6 +63,20 @@ func TestScenariosSelfTest(t *testing.T) {
 					t.Errorf("%s: %s", s.ID, r)
 				}
 			}
+		}
+		if s.Track == "content" || s.Track == "ports" || s.Track == "services" {
+			var all []string
+			for _, c := range s.Contents() {
+				all = append(all, "http://"+c.Host.Hostname+c.Path)
+			}
+			for _, p := range s.OpenPorts() {
+				all = append(all, fmt.Sprintf("%s:%d %s", p.Host.IP, p.Number, p.Service))
+			}
+			got := score.Score(s, zone.New(s), all)
+			if got.Expected == 0 || got.TP != got.Expected || got.FP != 0 {
+				t.Errorf("%s: reporting every answer gives %d of %d with %d wrong", s.ID, got.TP, got.Expected, got.FP)
+			}
+			continue
 		}
 		if s.Track == "exposure" || s.Track == "takeover" {
 			// Something to find, and the scorer must agree when it's all reported.

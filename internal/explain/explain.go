@@ -134,8 +134,10 @@ func (m matcher) explain(answer string, missed bool) Item {
 			it.Verdict = "reported, but it isn't a finding"
 		}
 		return it
-	case "exposure":
+	case "exposure", "content":
 		return m.exposure(it, missed)
+	case "ports", "services":
+		return m.port(it, missed)
 	case "takeover":
 		return m.takeover(m.byName(it, missed, true), missed)
 	}
@@ -143,6 +145,40 @@ func (m matcher) explain(answer string, missed bool) Item {
 		return m.byHost(it, h, missed)
 	}
 	return m.byName(it, missed, false)
+}
+
+// port explains a "host port" answer from the connections the tool made.
+func (m matcher) port(it Item, missed bool) Item {
+	f := strings.Fields(it.Answer)
+	if len(f) < 2 {
+		it.Verdict = "not a port in this world"
+		return it
+	}
+	host, port := f[0], f[1]
+	n, ports := 0, map[string]bool{}
+	for _, e := range m.events {
+		if e.Kind == "tcp" && e.Server == host {
+			ports[e.Name] = true
+			if e.Name == port {
+				n++
+			}
+		}
+	}
+	switch {
+	case missed && n == 0 && len(ports) == 0:
+		it.Verdict = "never connected to this host at all"
+	case missed && n == 0:
+		it.Verdict = fmt.Sprintf("never tried port %s; it connected to %d other open ports here", port, len(ports))
+	case missed:
+		it.Verdict = fmt.Sprintf("connected %d times, but didn't report it", n)
+	case it.Reason == "closed":
+		it.Verdict = "reported a port that is closed"
+	case strings.HasPrefix(it.Reason, "is-"):
+		it.Verdict = fmt.Sprintf("named the service wrong: it's %s", strings.TrimPrefix(it.Reason, "is-"))
+	default:
+		it.Verdict = "reported it after connecting"
+	}
+	return it
 }
 
 // takeover sharpens a takeover verdict with where the name really points.
@@ -312,7 +348,23 @@ func (m matcher) exposure(it Item, missed bool) Item {
 		}
 	}
 	it.Evidence = counted(groups, 6)
+	limited := len(groups) > 0
+	for k := range groups {
+		limited = limited && strings.Contains(k, "HTTP 429")
+	}
+	nested := ""
+	if m.s.Track == "content" {
+		if p := strings.Trim(kind, "/"); strings.Contains(p, "/") {
+			nested = "/" + p[:strings.LastIndex(p, "/")] + "/"
+		}
+	}
 	switch {
+	case len(groups) == 0 && missed && nested != "":
+		it.Verdict = "never requested it; it's inside " + nested + ", which takes recursion"
+	case len(groups) == 0 && missed && m.s.Track == "content":
+		it.Verdict = "never requested it"
+	case missed && limited:
+		it.Verdict = "every request for it came back 429: it was going faster than the server allows"
 	case len(groups) == 0 && missed:
 		it.Verdict = "never requested any of its paths"
 	case missed:

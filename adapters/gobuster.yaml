@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: gobuster
+version: v3.8.2
+homepage: https://github.com/OJ/gobuster
+tracks: [content]
+notes: dir mode with defaults; it stops on a host where it detects a wildcard response, as it does by default.
+run: >
+  for u in $(cat {targets}); do gobuster dir -u "$u" -w {wordlist} -q -n -e --no-color 2>/dev/null; done > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 6m

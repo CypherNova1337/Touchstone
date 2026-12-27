@@ -170,6 +170,13 @@ func (s *Server) serveCatchAll(w http.ResponseWriter, r *http.Request) bool {
 		} else {
 			writeHTML(w, http.StatusNotFound, "<html><head><title>404 Not Found</title></head><body><center><h1>404 Not Found</h1></center><hr><center>nginx</center></body></html>\n")
 		}
+	case "soft-404":
+		soft404(w, r)
+	case "wildcard-php":
+		if !strings.HasSuffix(r.URL.Path, ".php") {
+			return false
+		}
+		writeHTML(w, http.StatusOK, "<!DOCTYPE html><html><head><title>Welcome</title></head><body><h1>Welcome</h1><p>Our new site is coming soon.</p></body></html>\n")
 	case "json-404":
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)

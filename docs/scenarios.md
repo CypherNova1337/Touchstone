@@ -424,3 +424,60 @@ A `quote` host is a help article that quotes that page. `input.targets`
 is the list handed to the tool, in `targets.txt` as URLs and `hosts.txt`
 as names. A name is a takeover when it resolves to a `service` host that
 hasn't claimed it.
+
+## Content discovery worlds
+
+`app` hosts list their hidden paths; everything else is answered by the
+host's `catch_all`, or a plain 404:
+
+```yaml
+hosts:
+  - name: www
+    ip: 10.77.0.20
+    role: app
+    hostname: www.shop.test
+    catch_all: soft-404
+    rate_limit: 15
+    paths: ["/admin/ 401", "/backup/ 403", "/api/", "/robots.txt", "/{r0}/"]
+input:
+  wordlist: lists/content.txt
+```
+
+A path ending in `/` is a directory: asking for it without the slash
+gets a 301 to it, as nginx does. A status after the path is what it
+answers with; 401 comes with `WWW-Authenticate`. Besides the catch-alls
+of exposure worlds, content worlds can use `soft-404` (200 with a page
+that names the path and a fresh request id) and `wildcard-php` (200 for
+any `.php` path). `rate_limit` answers 429 with `Retry-After` above that
+many requests a second. The wordlist is handed to the tool as
+`{wordlist}`; put seeded labels in it for names nobody could guess.
+
+## Port and service worlds
+
+Hosts with role `ports` listen on the ports they list, with a service
+that answers the way the real software does:
+
+```yaml
+hosts:
+  - {name: odd, ip: 10.77.0.20, role: ports, ports: ["443 ssh", "22 http", "8080 redis"]}
+  - {name: locked, ip: 10.77.0.21, role: ports}
+  - {name: gone, ip: 10.77.0.22, role: dead}
+selftest:
+  - {via: odd, port: 8080, send: PING, contains: PONG}
+```
+
+| Service | What answers |
+|---|---|
+| `ssh` | an OpenSSH 9.6 banner |
+| `ftp` | vsFTPd, with USER/PASS/QUIT |
+| `smtp` | Postfix, with EHLO |
+| `pop3`, `imap`, `imaps` | Dovecot; `imaps` over TLS |
+| `http`, `https` | nginx; `https` over TLS |
+| `redis` | PING, INFO and errors, plain or RESP |
+| `mysql` | a MySQL 8 handshake |
+| `tcp` | accepts and says nothing |
+
+Every other port is closed. A `ports` host with no ports is up with
+everything closed; a `dead` host isn't there. The tool gets the hosts'
+addresses as `{candidates}`. TCP probes take `port`, an optional line to
+`send`, and `contains`.

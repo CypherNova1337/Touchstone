@@ -383,3 +383,46 @@ selftest:
 		t.Fatal("reseeding never moved a host")
 	}
 }
+
+func TestPortsAndPathsAreChecked(t *testing.T) {
+	base := `id: t/ports
+track: ports
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.1}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: a, ip: 10.77.0.20, role: ports, ports: ["22 ssh", "8443 https"]}
+    - {name: w, ip: 10.77.0.21, role: app, paths: ["/admin/ 401", "/x"], rate_limit: 5}
+selftest:
+  - {via: a, port: 22, contains: SSH}
+`
+	s, err := loadText(t, base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.OpenPorts()) != 2 || len(s.Contents()) != 2 {
+		t.Fatalf("%d ports, %d paths", len(s.OpenPorts()), len(s.Contents()))
+	}
+	for name, swap := range map[string][2]string{
+		"unknown service":  {`"22 ssh"`, `"22 gopher"`},
+		"port too high":    {`"8443 https"`, `"70000 https"`},
+		"port twice":       {`"8443 https"`, `"22 http"`},
+		"path traversal":   {`"/x"`, `"/../etc/passwd"`},
+		"path with space":  {`"/x"`, `"/a b c"`},
+		"bad status":       {`"/admin/ 401"`, `"/admin/ 999"`},
+		"negative limit":   {"rate_limit: 5", "rate_limit: -1"},
+		"probe on no host": {"{via: a, port: 22", "{via: nope, port: 22"},
+	} {
+		body := strings.Replace(base, swap[0], swap[1], 1)
+		if body == base {
+			t.Fatalf("%s: pattern not found", name)
+		}
+		if _, err := loadText(t, body); err == nil {
+			t.Errorf("%s: scenario was accepted", name)
+		}
+	}
+}

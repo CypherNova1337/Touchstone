@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: content/login-wall
+track: content
+title: Every unknown path redirects to the login page.
+description: >
+  A portal that answers every path it doesn't have with a 302 to /login,
+  and a health endpoint that says OK to anything. Matching on redirects
+  or on 200 alone reports every word in the list. The real paths are an
+  admin area, an internal folder and a seeded one.
+seed: 8103
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: portal, type: A, value: "@portal"}
+        - {name: health, type: A, value: "@health"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: portal, ip: 10.77.0.20, role: app, hostname: portal.shop.test, catch_all: login, paths: ["/admin/ 401", "/internal/ 403", "/{r5}/"]}
+    - {name: health, ip: 10.77.0.21, role: app, hostname: health.shop.test, catch_all: ok, paths: ["/metrics", "/{r6}"]}
+input:
+  domain: shop.test
+  wordlist: lists/content.txt
+selftest:
+  - {url: "http://portal.shop.test/nope", via: portal, status: 302}
+  - {url: "http://portal.shop.test/internal/", via: portal, status: 403}
+  - {url: "http://health.shop.test/nope", via: health, status: 200, contains: OK}

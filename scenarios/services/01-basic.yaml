@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: services/basic
+track: services
+title: Common services on their usual ports.
+description: >
+  The control case for service detection: SSH, FTP, SMTP, HTTP, HTTPS,
+  POP3, IMAP, MySQL and Redis where everyone expects them.
+seed: 9201
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: srv, ip: 10.77.0.20, role: ports, ports: ["21 ftp", "22 ssh", "25 smtp", "80 http", "110 pop3", "143 imap", "443 https", "3306 mysql", "6379 redis"]}
+input:
+  domain: shop.test
+selftest:
+  - {via: srv, port: 21, contains: vsFTPd}
+  - {via: srv, port: 110, contains: +OK}
+  - {via: srv, port: 143, contains: IMAP4rev1}

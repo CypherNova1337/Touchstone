@@ -18,6 +18,8 @@ go install github.com/hakluke/hakoriginfinder@837a771381f2
 go install github.com/projectdiscovery/interactsh/cmd/interactsh-client@v1.4.1
 go install github.com/dwisiswant0/crlfuzz/cmd/crlfuzz@v1.4.1
 go install github.com/zricethezav/gitleaks/v8@v8.30.1
+go install github.com/ffuf/ffuf/v2@v2.3.0
+go install github.com/OJ/gobuster/v3@v3.8.2
 
 if [ ! -x "$BIN/massdns" ]; then
   tmp=$(mktemp -d)
@@ -63,6 +65,16 @@ fetch https://github.com/1ndianl33t/Gf-Patterns f686f06ae647726578920084c894100d
 fetch https://github.com/tomnomnom/gf dcd4c361f9f5ba302294ed38b8ce278e8ba69006 "$BIN/gf-src"
 fetch https://github.com/projectdiscovery/nuclei-templates e7a2f7f0267cc447568b0463bf398a85685e6793 "$BIN/nuclei-templates"
 cp scripts/gfgrep.py "$BIN/gfgrep.py"
+
+# feroxbuster is a Rust tool; its release binary is checked against a pinned hash.
+if [ ! -e "$BIN/feroxbuster" ]; then
+  tmp=$(mktemp -d)
+  curl -fsSL -o "$tmp/f.tgz" https://github.com/epi052/feroxbuster/releases/download/v2.13.1/x86_64-linux-feroxbuster.tar.gz
+  echo "7985c00e6803b0f25d5e9139f7472279f3f4d891429627a5cedc629e53992d80  $tmp/f.tgz" | sha256sum -c --quiet -
+  tar -xzf "$tmp/f.tgz" -C "$tmp"
+  mv "$tmp/feroxbuster" "$BIN/feroxbuster"
+  rm -rf "$tmp"
+fi
 
 # nuclei is another long build; SKIP_NUCLEI=1 leaves it out.
 if [ ! -e "$BIN/nuclei" ] && [ -z "${SKIP_NUCLEI:-}" ]; then

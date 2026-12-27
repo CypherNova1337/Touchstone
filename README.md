@@ -186,7 +186,7 @@ On macOS, build a linux copy for the range containers and pass it with
 
 ## Scenarios
 
-Seventy worlds ship today in ten tracks. `touchstone list` prints
+Ninety-three worlds ship today in thirteen tracks. `touchstone list` prints
 them, and `touchstone truth FILE` prints a DNS world's answer key.
 
 ### DNS: subdomain brute force and permutation
@@ -291,6 +291,39 @@ and plain English.
 | `patterns/redirect`, `ssrf`, `lfi`, `rce`, `ssti`, `idor` | Parameter names, against names that only end the same way, and the same words in paths and values |
 | `patterns/aws-keys`, `github`, `gitlab`, `slack-token`, `slack-webhook`, `stripe`, `google-api`, `sendgrid`, `npm`, `jwt`, `private-key` | Tokens in JavaScript, JSON, env files, query strings and on their own, against decoys |
 
+### Content discovery: hidden files and directories
+
+The tool gets target URLs and a wordlist, and has to find the paths that
+really exist. Every world answers the rest in a way that fools scanners.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `content/basic` | An admin area behind basic auth, a 403 backup folder, an API and a seeded directory on a site that 404s |
+| `content/soft-404` | "Page not found" with status 200, a single-page app and empty 200s, each with a few real paths |
+| `content/login-wall` | Every unknown path redirects to the login page; a health check says OK to anything |
+| `content/wildcard-php` | Any `.php` path answers 200 with the same page |
+| `content/rate-limited` | 429 with Retry-After above 15 requests a second |
+| `content/recursion` | Content two and three directories deep |
+| `content/hard-mode` | All of the above on four hosts |
+
+### Ports and services: what's listening, and what it is
+
+Hosts listen on chosen ports with services that answer like the real
+software: OpenSSH, vsFTPd, Postfix, Dovecot, nginx with and without TLS,
+Redis and MySQL. Every other port is genuinely closed.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `ports/basic` | The usual ports on one server |
+| `ports/high-ports` | Services on ports a top-1000 scan doesn't reach |
+| `ports/sweep` | Eight addresses, including one with everything closed and one with nothing there |
+| `ports/many-open` | Three hundred open ports on one host |
+| `ports/hard-mode` | Common, high and silent ports across a mixed network |
+| `services/basic` | Nine services on their usual ports |
+| `services/odd-ports` | SSH on 443, HTTP on 22, Redis on 8080, MySQL on 5432 |
+| `services/tls` | HTTPS on odd ports, IMAPS, and plain HTTP on 443 |
+| `services/hard-mode` | Services on each other's ports, TLS swaps and silent listeners |
+
 ### Exposures: files and endpoints that shouldn't be public
 
 Each host exposes real-format files, or nothing, and answers every other
@@ -342,6 +375,14 @@ is real.
 | `gf-examples` | [gf](https://github.com/tomnomnom/gf) examples | the patterns that ship with gf |
 | `nuclei-cors` | [nuclei](https://github.com/projectdiscovery/nuclei) v3.11.1, templates v10.5.4 | the generic `cors-misconfig` template |
 | `nuclei-crlf` | nuclei v3.11.1, templates v10.5.4 | the generic CRLF template, then DAST parameter fuzzing |
+| `ffuf` | [ffuf](https://github.com/ffuf/ffuf) v2.3.0 | content discovery with default matchers |
+| `ffuf-ac` | ffuf v2.3.0 | the same with `-ac` auto-calibration |
+| `gobuster` | [gobuster](https://github.com/OJ/gobuster) v3.8.2 | `dir` mode, defaults |
+| `feroxbuster` | [feroxbuster](https://github.com/epi052/feroxbuster) 2.13.1 | defaults, with recursion and wildcard filtering |
+| `naabu`, `naabu-full` | [naabu](https://github.com/projectdiscovery/naabu) v2.7.0 | connect scan of the top 100 ports, and of all ports |
+| `nmap`, `nmap-full` | [nmap](https://nmap.org) 7.95 | connect scan of the top 1000 ports, and of all ports |
+| `nmap-sv` | nmap 7.95 | service detection on every port |
+| `rustscan` | [RustScan](https://github.com/RustScan/RustScan) 2.3.0 | every port, greppable output |
 | `nuclei-exposure` | nuclei v3.11.1, templates v10.5.4 | every `http/exposures` template, plus server-status and actuator env |
 | `status-200` | curl | the naive baseline: any well-known path that answers 200 |
 | `nuclei-takeover` | nuclei v3.11.1, templates v10.5.4 | every `http/takeovers` template |
@@ -454,7 +495,12 @@ sealed and needs permission to bind port 53.
 - [x] **0.9** Holdout seeds, shuffled addresses, seeded hostnames in web worlds, and a scorecard site per release
 - [x] **0.10** Traffic traces and `explain`, the scorecard board, precision/recall charts and badges, fuzzing
 - [x] **0.11** Versioned file formats, published JSON Schemas, `touchstone lint`
-- [ ] **1.0** Maintainer-reviewed adapters, and many more worlds
+- [x] **0.12** Content discovery, port scanning and service detection tracks
+- [ ] **0.13** SQL injection on a real database engine
+- [ ] **0.14** XSS, template injection and command injection
+- [ ] **0.15** Path traversal, open redirects and parameter discovery
+- [ ] **0.16** Crawling, endpoint extraction, fingerprinting, JWT and GraphQL
+- [ ] **1.0** Maintainer-reviewed adapters
 
 ## FAQ
 

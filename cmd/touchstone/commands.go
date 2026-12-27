@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/explain"
 	"github.com/CypherNova1337/touchstone/internal/lint"
 	"github.com/CypherNova1337/touchstone/internal/oastd"
+	"github.com/CypherNova1337/touchstone/internal/portd"
 	"github.com/CypherNova1337/touchstone/internal/report"
 	"github.com/CypherNova1337/touchstone/internal/runner"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
@@ -103,10 +105,20 @@ func waitTCP(s *scenario.Scenario, limit time.Duration) error {
 		targets = append(targets, target{r.Name, net.JoinHostPort(r.IP, "53")})
 	}
 	for _, h := range s.World.Hosts {
-		if h.Listens() {
-			port := "80"
-			targets = append(targets, target{h.Name, net.JoinHostPort(h.IP, port)})
+		if !h.Listens() {
+			continue
 		}
+		port := "80"
+		if h.Role == "ports" {
+			// A ports host listens only where its services are; one with none
+			// open refuses everything, which is the point of it.
+			ps, _ := scenario.ParsePorts(h.Ports)
+			if len(ps) == 0 {
+				continue
+			}
+			port = strconv.Itoa(ps[0].Number)
+		}
+		targets = append(targets, target{h.Name, net.JoinHostPort(h.IP, port)})
 	}
 	deadline := time.Now().Add(limit)
 	for _, t := range targets {
@@ -135,6 +147,14 @@ func cmdList(args []string) error {
 		return err
 	}
 	for _, s := range scens {
+		if s.Track == "content" {
+			fmt.Printf("%-28s %-8s %2d hidden   on %2d hosts        %s\n", s.ID, s.Track, len(s.Contents()), len(s.CandidateHosts()), s.Title)
+			continue
+		}
+		if s.Track == "ports" || s.Track == "services" {
+			fmt.Printf("%-28s %-8s %3d open  on %2d hosts        %s\n", s.ID, s.Track, len(s.OpenPorts()), len(s.CandidateHosts()), s.Title)
+			continue
+		}
 		if s.Track == "exposure" {
 			n := 0
 			for _, e := range s.Exposures() {
@@ -217,6 +237,42 @@ func cmdTruth(args []string) error {
 				tag = why
 			}
 			fmt.Printf("%-28s %-16s %s\n", t, strings.Join(w.Addresses(t), ","), tag)
+		}
+		return nil
+	}
+	if s.Track == "ports" || s.Track == "services" {
+		fmt.Printf("# %s: open ports (seed %d)\n", s.ID, s.Seed)
+		for _, h := range s.CandidateHosts() {
+			ps, _ := scenario.ParsePorts(h.Ports)
+			var list []string
+			for _, p := range ps {
+				list = append(list, fmt.Sprintf("%d/%s", p.Number, p.Service))
+			}
+			if len(list) > 12 {
+				list = append(list[:12], fmt.Sprintf("… %d more", len(ps)-12))
+			}
+			if len(list) == 0 {
+				list = []string{"nothing open"}
+			}
+			fmt.Printf("%-10s %-13s %s\n", h.Name, h.IP, strings.Join(list, " "))
+		}
+		return nil
+	}
+	if s.Track == "content" {
+		fmt.Printf("# %s: hidden paths (seed %d)\n", s.ID, s.Seed)
+		for _, h := range s.CandidateHosts() {
+			catch := h.CatchAll
+			if catch == "" {
+				catch = "404"
+			}
+			limit := ""
+			if h.RateLimit > 0 {
+				limit = fmt.Sprintf(", %d req/s then 429", h.RateLimit)
+			}
+			fmt.Printf("%-24s other paths: %s%s\n", h.Hostname, catch, limit)
+			for _, p := range h.Paths {
+				fmt.Printf("    %s\n", p)
+			}
 		}
 		return nil
 	}
@@ -428,6 +484,20 @@ func cmdServeWeb(args []string) error {
 		c.Stop()
 		if *stats != "" {
 			return c.WriteStats(*stats)
+		}
+		return nil
+	}
+	if h.Role == "ports" {
+		ps := portd.New(h)
+		if err := ps.Start(func(port int) string { return fmt.Sprintf("0.0.0.0:%d", port) }); err != nil {
+			return err
+		}
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+		<-sig
+		ps.Stop()
+		if *stats != "" {
+			return ps.WriteStats(*stats)
 		}
 		return nil
 	}

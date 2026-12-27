@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: feroxbuster
+version: 2.13.1
+homepage: https://github.com/epi052/feroxbuster
+tracks: [content]
+notes: Defaults, which include recursion and wildcard filtering.
+run: >
+  for u in $(cat {targets}); do feroxbuster -u "$u" -w {wordlist} --silent --no-state 2>/dev/null; done > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 8m

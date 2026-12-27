@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.12.0
+
+Content discovery track:
+
+- `app` hosts can list hidden `paths`, directories and files, each with
+  its own status; directories redirect to their slash like nginx.
+- New catch-alls: `soft-404` (200 naming the path, with a fresh request
+  id) and `wildcard-php`; `rate_limit` answers 429 with Retry-After.
+- Seven worlds, a shared content wordlist with seeded names, and
+  adapters for ffuf (with and without `-ac`), gobuster and feroxbuster.
+
+Port scanning and service detection tracks:
+
+- `ports` hosts listen on chosen ports with services that speak their
+  protocols: OpenSSH, vsFTPd, Postfix, Dovecot (POP3, IMAP, IMAPS), nginx
+  over HTTP and TLS, Redis, MySQL, and silent listeners. Every other port
+  is closed.
+- TCP self-test probes, connection traces and `explain` support.
+- Nine worlds; adapters for naabu and nmap (default and full range),
+  nmap service detection and RustScan.
+
+Also:
+
+- Fixed: the content and exposure scorers read whole lines, so a tool
+  that prints the size or redirect after the URL scored nothing.
+- The Docker range now waits for a `ports` host on its first open port
+  instead of port 80.
+- Fuzz test for the service emulators.
+
 ## 0.11.0
 
 - Scenarios, adapters, `result.json` and `scorecard.json` carry a

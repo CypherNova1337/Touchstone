@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: ports/basic
+track: ports
+title: A server with the usual ports open.
+description: >
+  The control case: SSH, HTTP, HTTPS, MySQL and Redis on their standard
+  ports, and every other port closed.
+seed: 9101
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: db1, ip: 10.77.0.20, role: ports, ports: ["22 ssh", "80 http", "443 https", "3306 mysql", "6379 redis"]}
+input:
+  domain: shop.test
+selftest:
+  - {via: db1, port: 22, contains: SSH-2.0}
+  - {via: db1, port: 6379, send: PING, contains: PONG}
+  - {via: db1, port: 3306, contains: caching_sha2_password}

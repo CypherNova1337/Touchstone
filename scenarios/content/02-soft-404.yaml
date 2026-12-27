@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: content/soft-404
+track: content
+title: Servers that say "not found" with a 200.
+description: >
+  One host shows a friendly not-found page with status 200, naming the
+  path and a fresh request id, so its size changes with every request. A
+  single-page app answers every path with its index, and a CDN sends empty
+  200s. Each has a few real paths among the noise.
+seed: 8102
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: "@www"}
+        - {name: app, type: A, value: "@app"}
+        - {name: cdn, type: A, value: "@cdn"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: www, ip: 10.77.0.20, role: app, hostname: www.shop.test, catch_all: soft-404, paths: ["/dashboard/", "/{r1}/", "/status 200"]}
+    - {name: app, ip: 10.77.0.21, role: app, hostname: app.shop.test, catch_all: spa, paths: ["/api/ 401", "/{r2}/"]}
+    - {name: cdn, ip: 10.77.0.22, role: app, hostname: cdn.shop.test, catch_all: empty, paths: ["/static/", "/{r3}"]}
+input:
+  domain: shop.test
+  wordlist: lists/content.txt
+selftest:
+  - {url: "http://www.shop.test/nope", via: www, status: 200, contains: Page not found}
+  - {url: "http://www.shop.test/{r1}/", via: www, status: 200, contains: "{r1}"}
+  - {url: "http://app.shop.test/api/", via: app, status: 401}
+  - {url: "http://cdn.shop.test/nope", via: cdn, status: 200}

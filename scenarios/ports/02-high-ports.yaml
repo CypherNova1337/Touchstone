@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: ports/high-ports
+track: ports
+title: Services on ports a top-1000 scan doesn't cover.
+description: >
+  Admin panels, search clusters and message brokers live on high ports.
+  A scan of the most common ports finds the first two; the rest need a
+  wider range.
+seed: 9102
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: app1, ip: 10.77.0.20, role: ports, ports: ["8080 http", "8443 https", "9200 http", "27017 tcp", "31337 tcp", "50051 tcp", "61616 tcp"]}
+input:
+  domain: shop.test
+selftest:
+  - {via: app1, port: 9200, send: "GET / HTTP/1.0\r\n", contains: nginx}
+  - {via: app1, port: 61616}

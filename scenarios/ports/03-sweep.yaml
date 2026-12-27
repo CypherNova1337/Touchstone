@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: ports/sweep
+track: ports
+title: Eight addresses, a few ports each, some with none.
+description: >
+  A small network: hosts with one or two services, a host that answers
+  but has every port closed, and an address with nothing on it. Nothing
+  should be reported for the last two.
+seed: 9103
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: web1, ip: 10.77.0.20, role: ports, ports: ["80 http", "443 https"]}
+    - {name: web2, ip: 10.77.0.21, role: ports, ports: ["8080 http"]}
+    - {name: mail, ip: 10.77.0.22, role: ports, ports: ["25 smtp", "143 imap", "587 smtp"]}
+    - {name: bastion, ip: 10.77.0.23, role: ports, ports: ["2222 ssh"]}
+    - {name: cache, ip: 10.77.0.24, role: ports, ports: ["11211 tcp"]}
+    - {name: printer, ip: 10.77.0.25, role: ports, ports: ["9100 tcp"]}
+    - {name: locked, ip: 10.77.0.26, role: ports}
+    - {name: gone, ip: 10.77.0.27, role: dead}
+input:
+  domain: shop.test
+selftest:
+  - {via: mail, port: 25, contains: ESMTP}
+  - {via: bastion, port: 2222, contains: SSH-2.0}

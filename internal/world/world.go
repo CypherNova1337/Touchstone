@@ -12,6 +12,7 @@ import (
 
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
 	"github.com/CypherNova1337/touchstone/internal/oastd"
+	"github.com/CypherNova1337/touchstone/internal/portd"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 	"github.com/CypherNova1337/touchstone/internal/webd"
 	"github.com/CypherNova1337/touchstone/internal/zone"
@@ -20,6 +21,7 @@ import (
 type Running struct {
 	DNS        map[string]*dnsd.Server
 	Web        map[string]*webd.Server
+	Ports      map[string]*portd.Server
 	Collectors map[string]*oastd.Server
 	addr       map[string]map[int]string
 	byIP       map[string]string // "ip:port" in the scenario -> where it really listens
@@ -33,7 +35,7 @@ type Bind func(ip string, port int) string
 func Ephemeral(string, int) string { return "127.0.0.1:0" }
 
 func Start(s *scenario.Scenario, bind Bind) (*Running, error) {
-	r := &Running{DNS: map[string]*dnsd.Server{}, Web: map[string]*webd.Server{}, Collectors: map[string]*oastd.Server{},
+	r := &Running{DNS: map[string]*dnsd.Server{}, Web: map[string]*webd.Server{}, Ports: map[string]*portd.Server{}, Collectors: map[string]*oastd.Server{},
 		addr: map[string]map[int]string{}, byIP: map[string]string{}}
 	note := func(name, ip string, port int, real string) {
 		if r.addr[name] == nil {
@@ -89,6 +91,20 @@ func Start(s *scenario.Scenario, bind Bind) (*Running, error) {
 		if h.Role == "collector" {
 			continue
 		}
+		if h.Role == "ports" {
+			ps := portd.New(h)
+			if err := ps.Start(func(port int) string { return bind(h.IP, port) }); err != nil {
+				r.Stop()
+				return nil, fmt.Errorf("host %s: %w", h.Name, err)
+			}
+			r.Ports[h.Name] = ps
+			for _, p := range s.OpenPorts() {
+				if p.Host.Name == h.Name {
+					note(h.Name, h.IP, p.Number, ps.Addr(p.Number))
+				}
+			}
+			continue
+		}
 		srv := webd.New(s, h)
 		if trusted := s.TrustedResolvers(); len(trusted) > 0 {
 			srv.SetResolver(r.Addr(trusted[0].Name, 53))
@@ -116,6 +132,9 @@ func (r *Running) Addr(name string, port int) string {
 }
 
 func (r *Running) Stop() {
+	for _, s := range r.Ports {
+		s.Stop()
+	}
 	for _, s := range r.DNS {
 		s.Stop()
 	}
@@ -139,6 +158,11 @@ func (r *Running) WriteTraces(dir string) error {
 		}
 	}
 	for name, s := range r.Web {
+		if err := s.WriteTrace(filepath.Join(dir, "web-"+name+".trace.jsonl")); err != nil {
+			return err
+		}
+	}
+	for name, s := range r.Ports {
 		if err := s.WriteTrace(filepath.Join(dir, "web-"+name+".trace.jsonl")); err != nil {
 			return err
 		}

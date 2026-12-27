@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: ports/many-open
+track: ports
+title: A host with three hundred open ports.
+description: >
+  A block of 300 consecutive ports that accept and say nothing, plus SSH
+  and HTTP. Scanners that cap how many open ports they report per host,
+  or give up on hosts that look like they accept everything, lose most of
+  them.
+seed: 9104
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: farm
+      ip: 10.77.0.20
+      role: ports
+      ports: ["22 ssh", "80 http", "10000 tcp", "10001 tcp", "10002 tcp", "10003 tcp", "10004 tcp", "10005 tcp", "10006 tcp", "10007 tcp", "10008 tcp", "10009 tcp", "10010 tcp", "10011 tcp", "10012 tcp", "10013 tcp", "10014 tcp", "10015 tcp", "10016 tcp", "10017 tcp", "10018 tcp", "10019 tcp", "10020 tcp", "10021 tcp", "10022 tcp", "10023 tcp", "10024 tcp", "10025 tcp", "10026 tcp", "10027 tcp", "10028 tcp", "10029 tcp", "10030 tcp", "10031 tcp", "10032 tcp", "10033 tcp", "10034 tcp", "10035 tcp", "10036 tcp", "10037 tcp", "10038 tcp", "10039 tcp", "10040 tcp", "10041 tcp", "10042 tcp", "10043 tcp", "10044 tcp", "10045 tcp", "10046 tcp", "10047 tcp", "10048 tcp", "10049 tcp", "10050 tcp", "10051 tcp", "10052 tcp", "10053 tcp", "10054 tcp", "10055 tcp", "10056 tcp", "10057 tcp", "10058 tcp", "10059 tcp", "10060 tcp", "10061 tcp", "10062 tcp", "10063 tcp", "10064 tcp", "10065 tcp", "10066 tcp", "10067 tcp", "10068 tcp", "10069 tcp", "10070 tcp", "10071 tcp", "10072 tcp", "10073 tcp", "10074 tcp", "10075 tcp", "10076 tcp", "10077 tcp", "10078 tcp", "10079 tcp", "10080 tcp", "10081 tcp", "10082 tcp", "10083 tcp", "10084 tcp", "10085 tcp", "10086 tcp", "10087 tcp", "10088 tcp", "10089 tcp", "10090 tcp", "10091 tcp", "10092 tcp", "10093 tcp", "10094 tcp", "10095 tcp", "10096 tcp", "10097 tcp", "10098 tcp", "10099 tcp", "10100 tcp", "10101 tcp", "10102 tcp", "10103 tcp", "10104 tcp", "10105 tcp", "10106 tcp", "10107 tcp", "10108 tcp", "10109 tcp", "10110 tcp", "10111 tcp", "10112 tcp", "10113 tcp", "10114 tcp", "10115 tcp", "10116 tcp", "10117 tcp", "10118 tcp", "10119 tcp", "10120 tcp", "10121 tcp", "10122 tcp", "10123 tcp", "10124 tcp", "10125 tcp", "10126 tcp", "10127 tcp", "10128 tcp", "10129 tcp", "10130 tcp", "10131 tcp", "10132 tcp", "10133 tcp", "10134 tcp", "10135 tcp", "10136 tcp", "10137 tcp", "10138 tcp", "10139 tcp", "10140 tcp", "10141 tcp", "10142 tcp", "10143 tcp", "10144 tcp", "10145 tcp", "10146 tcp", "10147 tcp", "10148 tcp", "10149 tcp", "10150 tcp", "10151 tcp", "10152 tcp", "10153 tcp", "10154 tcp", "10155 tcp", "10156 tcp", "10157 tcp", "10158 tcp", "10159 tcp", "10160 tcp", "10161 tcp", "10162 tcp", "10163 tcp", "10164 tcp", "10165 tcp", "10166 tcp", "10167 tcp", "10168 tcp", "10169 tcp", "10170 tcp", "10171 tcp", "10172 tcp", "10173 tcp", "10174 tcp", "10175 tcp", "10176 tcp", "10177 tcp", "10178 tcp", "10179 tcp", "10180 tcp", "10181 tcp", "10182 tcp", "10183 tcp", "10184 tcp", "10185 tcp", "10186 tcp", "10187 tcp", "10188 tcp", "10189 tcp", "10190 tcp", "10191 tcp", "10192 tcp", "10193 tcp", "10194 tcp", "10195 tcp", "10196 tcp", "10197 tcp", "10198 tcp", "10199 tcp", "10200 tcp", "10201 tcp", "10202 tcp", "10203 tcp", "10204 tcp", "10205 tcp", "10206 tcp", "10207 tcp", "10208 tcp", "10209 tcp", "10210 tcp", "10211 tcp", "10212 tcp", "10213 tcp", "10214 tcp", "10215 tcp", "10216 tcp", "10217 tcp", "10218 tcp", "10219 tcp", "10220 tcp", "10221 tcp", "10222 tcp", "10223 tcp", "10224 tcp", "10225 tcp", "10226 tcp", "10227 tcp", "10228 tcp", "10229 tcp", "10230 tcp", "10231 tcp", "10232 tcp", "10233 tcp", "10234 tcp", "10235 tcp", "10236 tcp", "10237 tcp", "10238 tcp", "10239 tcp", "10240 tcp", "10241 tcp", "10242 tcp", "10243 tcp", "10244 tcp", "10245 tcp", "10246 tcp", "10247 tcp", "10248 tcp", "10249 tcp", "10250 tcp", "10251 tcp", "10252 tcp", "10253 tcp", "10254 tcp", "10255 tcp", "10256 tcp", "10257 tcp", "10258 tcp", "10259 tcp", "10260 tcp", "10261 tcp", "10262 tcp", "10263 tcp", "10264 tcp", "10265 tcp", "10266 tcp", "10267 tcp", "10268 tcp", "10269 tcp", "10270 tcp", "10271 tcp", "10272 tcp", "10273 tcp", "10274 tcp", "10275 tcp", "10276 tcp", "10277 tcp", "10278 tcp", "10279 tcp", "10280 tcp", "10281 tcp", "10282 tcp", "10283 tcp", "10284 tcp", "10285 tcp", "10286 tcp", "10287 tcp", "10288 tcp", "10289 tcp", "10290 tcp", "10291 tcp", "10292 tcp", "10293 tcp", "10294 tcp", "10295 tcp", "10296 tcp", "10297 tcp", "10298 tcp", "10299 tcp"]
+input:
+  domain: shop.test
+selftest:
+  - {via: farm, port: 22, contains: SSH-2.0}
+  - {via: farm, port: 10299}
