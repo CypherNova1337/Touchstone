@@ -1,4 +1,4 @@
-# Python dependencies of the Python tools (VoidOrigin, NovaLure, webscan, secretscan, Corsy)
+# Python dependencies of the Python tools (VoidOrigin, NovaLure, webscan, secretscan, Corsy, SmartSQL, ghauri)
 # for the python:3.12 image, pinned by hash. Regenerate with pip download
 # (cp312, manylinux2014_x86_64) when bumping a version.
 anyio==4.16.0 --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
@@ -14,3 +14,13 @@ ipwhois==1.3.0 --hash=sha256:ad2cd7e7b8c81044fc8829bb4357bce6088c654a20f51f5d234
 requests==2.32.3 --hash=sha256:70761cfe03c773ceb22aa2f671b4757976145175cdfca038c02654d061d6dcc6
 typing-extensions==4.16.0 --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
 urllib3==2.2.3 --hash=sha256:ca899ca043dcb1bafa3e262d73aa25c465bfb49e0bd9dd5d59f1d0acba2f8fac
+markdown-it-py==3.0.0 --hash=sha256:355216845c60bd96232cd8d8c40e8f9765cc86f46880e43a8fd22dc1a1a8cab1
+mdurl==0.1.2 --hash=sha256:84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
+pygments==2.19.2 --hash=sha256:86540386c03d588bb81d44bc3928634ff26449851e99741617ecb9037ee5ec0b
+rich==14.1.0 --hash=sha256:536f5f1785986d6dbdea3c75205c473f970777b4a0d6c6dd1b696aa05a3fa04f
+chardet==5.2.0 --hash=sha256:e1cf59446890a00105fe7b7912492ea04b6e6f06d4b742b2c788469e34c82970
+colorama==0.4.6 --hash=sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6
+filelock==3.16.1 --hash=sha256:2082e5703d51fbf98ea75855d9d5527e33d8ff23099bec374a134febee6946b0
+requests-file==2.1.0 --hash=sha256:cf270de5a4c5874e84599fc5778303d496c10ae5e870bfa378818f35d21bda5c
+tldextract==5.1.3 --hash=sha256:78de310cc2ca018692de5ddf320f9d6bd7c5cf857d0fd4f2175f0cdf4440ea75
+ua-generator==2.0.5 --hash=sha256:ed7437db60ad1c9a3dfa89e32700a37636944fd7adfccd12013dfbb3b540116f

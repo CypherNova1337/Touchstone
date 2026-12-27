@@ -60,6 +60,9 @@ fetch() {
 }
 fetch https://github.com/CypherNova1337/Personal_Scipts 72454a165ea5abdace035b7b435d293f0a263891 "$BIN/personal_scipts"
 fetch https://github.com/s0md3v/Corsy 2985ae24da524ba6905d36bfbadca7fe71a9f199 "$BIN/corsy"
+fetch https://github.com/sqlmapproject/sqlmap 6faa9bb929347189a62c046d7d02349140e9933d "$BIN/sqlmap"
+fetch https://github.com/CypherNova1337/SmartSQL 9c42f5fb850e1e77190fd03bb629a6bcb0574587 "$BIN/smartsql"
+fetch https://github.com/r0oth3x49/ghauri 18e367781caca5f9783a242f34aa90164edc902a "$BIN/ghauri"
 fetch https://github.com/CypherNova1337/GF_Patterns 77813fcf61fda6ac0ddf7c5ec72a1955152bbb02 "$BIN/gf-cyphernova"
 fetch https://github.com/1ndianl33t/Gf-Patterns f686f06ae647726578920084c894100d702496cc "$BIN/gf-1ndianl33t"
 fetch https://github.com/tomnomnom/gf dcd4c361f9f5ba302294ed38b8ce278e8ba69006 "$BIN/gf-src"

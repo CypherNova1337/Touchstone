@@ -46,6 +46,13 @@ play, and copy at most 2 KB of input into them.
 
 Exposed files in exposure worlds (`.env`, `.git/config`, SQL dumps)
 carry made-up credentials and internal addresses that exist nowhere.
+A SQL world's database is MariaDB from an image pinned by digest, run
+as its unprivileged user with every capability dropped, a read-only root
+filesystem, its data in memory, and memory and process limits. The app in
+front of it runs at most 16 queries at once, each with a 30-second
+limit, so a scanner's SLEEP payloads queue rather than pile up. The
+database account is part of the world, not a secret.
+
 The planted secrets are random values in real formats. None of them
 work anywhere, and the private key is generated from the scenario's seed.
 

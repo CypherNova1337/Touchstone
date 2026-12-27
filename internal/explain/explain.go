@@ -138,6 +138,8 @@ func (m matcher) explain(answer string, missed bool) Item {
 		return m.exposure(it, missed)
 	case "ports", "services":
 		return m.port(it, missed)
+	case "sqli":
+		return m.sqli(it, missed)
 	case "takeover":
 		return m.takeover(m.byName(it, missed, true), missed)
 	}
@@ -145,6 +147,47 @@ func (m matcher) explain(answer string, missed bool) Item {
 		return m.byHost(it, h, missed)
 	}
 	return m.byName(it, missed, false)
+}
+
+// sqli explains a "host path param" answer from the requests the tool
+// sent to that page: how many, and what the page did with them.
+func (m matcher) sqli(it Item, missed bool) Item {
+	f := strings.Fields(it.Answer)
+	if len(f) < 3 {
+		it.Verdict = "not a page in this world"
+		return it
+	}
+	host, path, param := f[0], f[1], f[2]
+	codes := map[string]int{}
+	n, withParam := 0, 0
+	for _, e := range m.events {
+		if e.Kind != "http" || e.Server != host || scenario.ContentKey(strings.SplitN(e.Path, "?", 2)[0]) != path {
+			continue
+		}
+		n++
+		codes["HTTP "+e.Code]++
+		if strings.Contains(e.Path, param+"=") {
+			withParam++
+		}
+	}
+	it.Evidence = counted(codes, 6)
+	switch {
+	case n == 0:
+		it.Verdict = "never sent the page a request"
+	case missed && codes["HTTP 403"] > n/2:
+		it.Verdict = fmt.Sprintf("%d of %d requests were blocked by the filter, and it never found a way past it", codes["HTTP 403"], n)
+	case missed:
+		it.Verdict = fmt.Sprintf("sent %d requests, %d of them with %s, without concluding it was injectable", n, withParam, param)
+	case it.Reason == "parameterized":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page binds %s: nothing it sent reached the query", n, param)
+	case it.Reason == "rejects-quotes":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page refuses quotes and the value sits inside them", n)
+	case it.Reason == "not-a-query-parameter":
+		it.Verdict = param + " never goes near the database"
+	default:
+		it.Verdict = fmt.Sprintf("reported it after %d requests", n)
+	}
+	return it
 }
 
 // port explains a "host port" answer from the connections the tool made.

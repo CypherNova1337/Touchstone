@@ -9,6 +9,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -36,6 +37,10 @@ type Stats struct {
 }
 
 type Server struct {
+	dbAddr   string
+	dbOnce   sync.Once
+	db       *sql.DB
+	dbErr    error
 	trace    *trace.Log
 	window   time.Time
 	inWindow int
@@ -140,6 +145,9 @@ func (s *Server) Stop() {
 	defer cancel()
 	for _, srv := range s.servers {
 		srv.Shutdown(ctx)
+	}
+	if s.db != nil {
+		s.db.Close()
 	}
 }
 
@@ -301,6 +309,9 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch s.cfg.Role {
+	case "sqli":
+		s.serveSQLi(w, r)
+		return
 	case "service":
 		s.serveService(w, r)
 		return

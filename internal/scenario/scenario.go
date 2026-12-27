@@ -156,6 +156,94 @@ type WebHost struct {
 
 	// Port scanning worlds.
 	Ports []string `yaml:"ports"` // role ports: open ports and what answers there, "22 ssh" or "8443 https"
+
+	// SQL injection worlds.
+	Engine    string     `yaml:"engine"`    // role database: mariadb
+	Database  string     `yaml:"database"`  // role sqli: the database host the app queries
+	Endpoints []Endpoint `yaml:"endpoints"` // role sqli: the app's pages and the queries behind them
+}
+
+// Endpoint is one page of a SQL-backed app: the query its parameter goes
+// into, and what the page shows of the result.
+type Endpoint struct {
+	Path         string   `yaml:"path"`          // e.g. /item
+	Param        string   `yaml:"param"`         // the parameter pasted into the query
+	Value        string   `yaml:"value"`         // its value in the target URL handed to the tool
+	Query        string   `yaml:"query"`         // a SELECT with {} where the parameter goes
+	Show         string   `yaml:"show"`          // rows (the results), exists (found or not) or none (the same page every time)
+	Errors       string   `yaml:"errors"`        // verbose (the database's message), generic (a 500 page) or none
+	Safe         bool     `yaml:"safe"`          // bind the parameter instead of pasting it: not injectable
+	RejectQuotes bool     `yaml:"reject_quotes"` // refuse values with quotes or backslashes
+	WAF          bool     `yaml:"waf"`           // block common payload keywords, the way simple WAF rules do
+	Extra        []string `yaml:"extra"`         // other parameters in the URL, "page=1", that go nowhere
+}
+
+// StringContext reports whether the parameter sits inside quotes.
+func (e Endpoint) StringContext() bool {
+	return strings.Contains(e.Query, "'{}'") || strings.Contains(e.Query, `"{}"`) ||
+		strings.Contains(e.Query, "'%{}%'") || strings.Contains(e.Query, "'{}%'") || strings.Contains(e.Query, "'%{}'")
+}
+
+// Injectable reports whether the parameter can change the query: it is
+// pasted in, and quotes are either allowed or not needed.
+func (e Endpoint) Injectable() bool {
+	return !e.Safe && !(e.RejectQuotes && e.StringContext())
+}
+
+var (
+	endpointPathRe = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)+/?$|^/$`)
+	paramNameRe    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,31}$`)
+	extraRe        = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,31}=[A-Za-z0-9_.-]{0,32}$`)
+)
+
+func (e Endpoint) validate() error {
+	switch {
+	case !endpointPathRe.MatchString(e.Path):
+		return fmt.Errorf("endpoint %q: path must look like /item", e.Path)
+	case !paramNameRe.MatchString(e.Param):
+		return fmt.Errorf("endpoint %s: param %q isn't a plain name", e.Path, e.Param)
+	case strings.Count(e.Query, "{}") != 1:
+		return fmt.Errorf("endpoint %s: query needs exactly one {} where the parameter goes", e.Path)
+	case !strings.HasPrefix(strings.ToUpper(strings.TrimSpace(e.Query)), "SELECT "), strings.Contains(e.Query, ";"), len(e.Query) > 1000:
+		return fmt.Errorf("endpoint %s: query must be one SELECT of at most 1000 characters", e.Path)
+	case len(e.Value) > 64 || strings.ContainsAny(e.Value, "&#\r\n\x00 "):
+		return fmt.Errorf("endpoint %s: value must be a short plain value", e.Path)
+	}
+	switch e.Show {
+	case "", "rows", "exists", "none":
+	default:
+		return fmt.Errorf("endpoint %s: show must be rows, exists or none", e.Path)
+	}
+	switch e.Errors {
+	case "", "verbose", "generic", "none":
+	default:
+		return fmt.Errorf("endpoint %s: errors must be verbose, generic or none", e.Path)
+	}
+	for _, x := range e.Extra {
+		if !extraRe.MatchString(x) || strings.HasPrefix(x, e.Param+"=") {
+			return fmt.Errorf("endpoint %s: extra %q must look like name=value and not repeat the parameter", e.Path, x)
+		}
+	}
+	return nil
+}
+
+// Injection is one injectable parameter in the world.
+type Injection struct {
+	Host     WebHost
+	Endpoint Endpoint
+}
+
+// Injections lists every endpoint parameter that can change its query.
+func (s *Scenario) Injections() []Injection {
+	var out []Injection
+	for _, h := range s.World.Hosts {
+		for _, e := range h.Endpoints {
+			if e.Injectable() {
+				out = append(out, Injection{h, e})
+			}
+		}
+	}
+	return out
 }
 
 // Port is one open port and the service on it.
@@ -282,6 +370,7 @@ var corsPolicies = map[string]bool{"strict": true, "wildcard": true}
 var webRoles = map[string]bool{"front": true, "origin": true, "lookalike": true, "unrelated": true,
 	"redirect": true, "default": true, "closed": true, "dead": true,
 	"collector": true, "ssrf": true, "reflect": true, "open-redirect": true, "app": true, "service": true, "quote": true, "ports": true,
+	"database": true, "sqli": true,
 	"cors": true, "crlf": true, "crlf-safe": true, "hbh": true}
 
 var injectRe = regexp.MustCompile(`^(header:[A-Za-z0-9-]{1,64}|param:[A-Za-z0-9_.-]{1,64}|path)$`)
@@ -752,6 +841,27 @@ func (s *Scenario) validate() error {
 				return fmt.Errorf("host %q: %w", h.Name, err)
 			}
 		}
+		if h.Role == "database" && h.Engine != "mariadb" {
+			return fmt.Errorf("host %q: a database needs engine: mariadb", h.Name)
+		}
+		if h.Role == "sqli" {
+			if db, ok := s.Host(h.Database); !ok || db.Role != "database" {
+				return fmt.Errorf("host %q: database %q isn't a database host in this world", h.Name, h.Database)
+			}
+			if len(h.Endpoints) == 0 || len(h.Endpoints) > 50 {
+				return fmt.Errorf("host %q: needs between 1 and 50 endpoints", h.Name)
+			}
+			paths := map[string]bool{}
+			for _, e := range h.Endpoints {
+				if err := e.validate(); err != nil {
+					return fmt.Errorf("host %q: %w", h.Name, err)
+				}
+				if paths[e.Path] {
+					return fmt.Errorf("host %q: endpoint %s listed twice", h.Name, e.Path)
+				}
+				paths[e.Path] = true
+			}
+		}
 		if _, err := ParsePorts(h.Ports); err != nil {
 			return fmt.Errorf("host %q: %w", h.Name, err)
 		}
@@ -904,8 +1014,8 @@ func (s *Scenario) expected(h WebHost) bool {
 		return h.Role == "crlf"
 	case "hbh":
 		return h.Role == "hbh"
-	case "exposure", "takeover", "content", "ports", "services":
-		return false // graded per path, name or port, not per host
+	case "exposure", "takeover", "content", "ports", "services", "sqli":
+		return false // graded per path, name, port or parameter, not per host
 	}
 	return h.Role == "origin"
 }
@@ -1000,7 +1110,7 @@ func Abs(rel, domain string) string {
 // reduced to a hostname.
 func (s *Scenario) RawAnswers() bool {
 	switch s.Track {
-	case "exposure", "content", "ports", "services":
+	case "exposure", "content", "ports", "services", "sqli":
 		return true
 	}
 	return len(s.World.Files) > 0 || s.World.Corpus != nil
@@ -1094,6 +1204,30 @@ func (s *Scenario) OpenPorts() []OpenPort {
 		ps, _ := ParsePorts(h.Ports)
 		for _, p := range ps {
 			out = append(out, OpenPort{h, p})
+		}
+	}
+	return out
+}
+
+// EndpointURLs are the target URLs of every SQL app endpoint, with the
+// parameter's value and any extra parameters.
+func (s *Scenario) EndpointURLs() []string {
+	var out []string
+	for _, h := range s.World.Hosts {
+		where := h.IP
+		if h.Hostname != "" {
+			where = h.Hostname
+		}
+		for _, e := range h.Endpoints {
+			v := e.Value
+			if v == "" {
+				v = "1"
+			}
+			q := e.Param + "=" + url.QueryEscape(v)
+			for _, x := range e.Extra {
+				q += "&" + x
+			}
+			out = append(out, "http://"+where+e.Path+"?"+q)
 		}
 	}
 	return out

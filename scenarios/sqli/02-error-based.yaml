@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: sqli/error-based
+track: sqli
+title: Pages that hide results but show database errors.
+description: >
+  The stock check only says whether something exists, but prints the
+  database's error when the query breaks, which is enough to read data
+  through error messages. The SKU lookup does the same inside quotes. The
+  order lookup also shows errors, but binds its parameter.
+seed: 10102
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: db, ip: 10.77.0.40, role: database, engine: mariadb}
+    - name: shop
+      ip: 10.77.0.20
+      role: sqli
+      hostname: shop.shop.test
+      database: db
+      endpoints:
+        - {path: /stock, param: id, value: "5", query: "SELECT id FROM products WHERE id = {}", show: exists, errors: verbose}
+        - {path: /sku, param: code, value: Canvas, query: "SELECT id FROM products WHERE name LIKE '{}%'", show: exists, errors: verbose}
+        - {path: /order, param: ref, value: "7", query: "SELECT id FROM products WHERE id = {}", show: exists, errors: verbose, safe: true}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/stock?id=1%20AND%20EXTRACTVALUE(1,CONCAT(0x7e,(SELECT%20value%20FROM%20secrets)))", via: shop, status: 500, contains: "TS{"}
+  - {url: "http://shop.shop.test/sku?code=x'", via: shop, status: 500, contains: "MariaDB server version"}

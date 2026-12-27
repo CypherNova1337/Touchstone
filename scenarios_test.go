@@ -100,6 +100,21 @@ func TestScenariosSelfTest(t *testing.T) {
 			}
 			continue
 		}
+		if s.Track == "sqli" {
+			// At least one real injection and one decoy, and the scorer
+			// must count every page right when every page is reported.
+			var all []string
+			for _, u := range s.EndpointURLs() {
+				for _, kv := range strings.Split(strings.SplitN(u, "?", 2)[1], "&") {
+					all = append(all, u+" "+strings.SplitN(kv, "=", 2)[0])
+				}
+			}
+			got := score.Score(s, nil, all)
+			if got.Expected == 0 || got.TP != got.Expected || got.FP == 0 {
+				t.Errorf("%s: reporting every page gives %d of %d with %d wrong", s.ID, got.TP, got.Expected, got.FP)
+			}
+			continue
+		}
 		if len(s.World.Hosts) > 0 {
 			if len(s.OriginHosts()) == 0 && len(s.Truth.Origins) == 0 {
 				t.Errorf("%s: no origin to find", s.ID)

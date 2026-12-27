@@ -28,6 +28,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/secrets"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
 	"github.com/CypherNova1337/touchstone/internal/site"
+	"github.com/CypherNova1337/touchstone/internal/sqlworld"
 	"github.com/CypherNova1337/touchstone/internal/trace"
 	"github.com/CypherNova1337/touchstone/internal/webd"
 	"github.com/CypherNova1337/touchstone/internal/world"
@@ -109,6 +110,12 @@ func waitTCP(s *scenario.Scenario, limit time.Duration) error {
 			continue
 		}
 		port := "80"
+		if h.Role == "database" {
+			if err := sqlworld.WaitReady(net.JoinHostPort(h.IP, "3306"), 90*time.Second); err != nil {
+				return err
+			}
+			continue
+		}
 		if h.Role == "ports" {
 			// A ports host listens only where its services are; one with none
 			// open refuses everything, which is the point of it.
@@ -153,6 +160,10 @@ func cmdList(args []string) error {
 		}
 		if s.Track == "ports" || s.Track == "services" {
 			fmt.Printf("%-28s %-8s %3d open  on %2d hosts        %s\n", s.ID, s.Track, len(s.OpenPorts()), len(s.CandidateHosts()), s.Title)
+			continue
+		}
+		if s.Track == "sqli" {
+			fmt.Printf("%-28s %-8s %2d injectable of %2d pages     %s\n", s.ID, s.Track, len(s.Injections()), len(s.EndpointURLs()), s.Title)
 			continue
 		}
 		if s.Track == "exposure" {
@@ -237,6 +248,29 @@ func cmdTruth(args []string) error {
 				tag = why
 			}
 			fmt.Printf("%-28s %-16s %s\n", t, strings.Join(w.Addresses(t), ","), tag)
+		}
+		return nil
+	}
+	if s.Track == "sqli" {
+		fmt.Printf("# %s: pages (seed %d, flag %s)\n", s.ID, s.Seed, sqlworld.Flag(s.Seed))
+		for _, h := range s.World.Hosts {
+			for _, e := range h.Endpoints {
+				tag := "INJECTABLE"
+				switch {
+				case e.Safe:
+					tag = "parameterized"
+				case !e.Injectable():
+					tag = "rejects quotes"
+				}
+				var how []string
+				for _, x := range []string{"show " + or(e.Show, "rows"), "errors " + or(e.Errors, "none")} {
+					how = append(how, x)
+				}
+				if e.WAF {
+					how = append(how, "behind a filter")
+				}
+				fmt.Printf("%-18s %-14s %-6s %-15s %s\n", h.Hostname, e.Path, e.Param, tag, strings.Join(how, ", "))
+			}
 		}
 		return nil
 	}
@@ -502,6 +536,9 @@ func cmdServeWeb(args []string) error {
 		return nil
 	}
 	srv := webd.New(s, h)
+	if db, ok := s.Host(h.Database); ok && h.Role == "sqli" {
+		srv.SetDatabase(net.JoinHostPort(db.IP, "3306"))
+	}
 	if err := srv.Start("0.0.0.0:80", "0.0.0.0:443"); err != nil {
 		return err
 	}
@@ -744,4 +781,11 @@ func cmdLint(args []string) error {
 		return errGate
 	}
 	return nil
+}
+
+func or(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
 }

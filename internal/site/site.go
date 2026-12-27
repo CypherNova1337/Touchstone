@@ -25,6 +25,7 @@ var Tracks = []struct{ ID, Name, About string }{
 	{"crlf", "CRLF injection", "Header injection through parameters and paths, a Unicode-only filter, and servers that strip line breaks."},
 	{"hbh", "Hop-by-hop headers", "Proxies that drop the header they add when told to, next to pages that change size on every request."},
 	{"content", "Content discovery", "Hidden directories and files behind soft 404s, login walls, .php wildcards and rate limits."},
+	{"sqli", "SQL injection", "A real MariaDB behind pages that show rows, errors, only found or not, or nothing at all, next to parameterised and filtered decoys."},
 	{"ports", "Port scanning", "Open ports across common, high and odd numbers, on hosts with many ports and hosts with none."},
 	{"services", "Service detection", "Real banners and handshakes for SSH, FTP, SMTP, mail, HTTP, TLS, Redis and MySQL, on the ports you'd least expect."},
 	{"exposure", "Exposed files", "Real .git, .env, phpinfo and actuator endpoints behind servers that answer 200 to everything."},

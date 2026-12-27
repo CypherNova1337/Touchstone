@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: sqlmap
+version: 1.10.11
+homepage: https://sqlmap.org
+tracks: [sqli]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: Defaults (--batch, level 1, risk 1) on every target URL; each injection point sqlmap reports counts.
+run: >
+  for u in $(cat {targets}); do
+  python3 {tools}/sqlmap/sqlmap.py -u "$u" --batch --disable-coloring --output-dir /tmp/sqlmap 2>/dev/null
+  | sed -n 's/^Parameter: \([^ ]*\) (GET)$/\1/p' | while read -r p; do echo "$u $p"; done; done > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 20m

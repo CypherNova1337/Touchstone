@@ -186,7 +186,7 @@ On macOS, build a linux copy for the range containers and pass it with
 
 ## Scenarios
 
-Ninety-three worlds ship today in thirteen tracks. `touchstone list` prints
+Ninety-four worlds ship today in fourteen tracks. `touchstone list` prints
 them, and `touchstone truth FILE` prints a DNS world's answer key.
 
 ### DNS: subdomain brute force and permutation
@@ -306,6 +306,23 @@ really exist. Every world answers the rest in a way that fools scanners.
 | `content/recursion` | Content two and three directories deep |
 | `content/hard-mode` | All of the above on four hosts |
 
+### SQL injection: a real database behind every page
+
+Each world runs a real MariaDB with seeded data, and an app that pastes
+parameters into its queries the way bad code does. The injection is as
+real as the database.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `sqli/basic` | A page that shows rows and errors, next to two parameterised ones |
+| `sqli/error-based` | Results hidden, database errors shown |
+| `sqli/boolean-blind` | Only "in stock" or "not found", no errors |
+| `sqli/time-blind` | Nothing changes but how long it takes |
+| `sqli/contexts` | Injection inside LIKE, ORDER BY and a subquery, next to parameters that go nowhere |
+| `sqli/look-alikes` | Pages that refuse quotes: safe for a quoted value, not for a number |
+| `sqli/waf` | A keyword filter that stops textbook payloads and lets comment-split ones through |
+| `sqli/hard-mode` | Every technique and every decoy across two apps |
+
 ### Ports and services: what's listening, and what it is
 
 Hosts listen on chosen ports with services that answer like the real
@@ -383,6 +400,9 @@ is real.
 | `nmap`, `nmap-full` | [nmap](https://nmap.org) 7.95 | connect scan of the top 1000 ports, and of all ports |
 | `nmap-sv` | nmap 7.95 | service detection on every port |
 | `rustscan` | [RustScan](https://github.com/RustScan/RustScan) 2.3.0 | every port, greppable output |
+| `sqlmap` | [sqlmap](https://sqlmap.org) 1.10.11 | defaults, `--batch` |
+| `ghauri` | [ghauri](https://github.com/r0oth3x49/ghauri) 1.4.3 | defaults, `--batch` |
+| `smartsql` | [SmartSQL](https://github.com/CypherNova1337/SmartSQL) | adaptive detection, one run per parameter |
 | `nuclei-exposure` | nuclei v3.11.1, templates v10.5.4 | every `http/exposures` template, plus server-status and actuator env |
 | `status-200` | curl | the naive baseline: any well-known path that answers 200 |
 | `nuclei-takeover` | nuclei v3.11.1, templates v10.5.4 | every `http/takeovers` template |
@@ -496,7 +516,7 @@ sealed and needs permission to bind port 53.
 - [x] **0.10** Traffic traces and `explain`, the scorecard board, precision/recall charts and badges, fuzzing
 - [x] **0.11** Versioned file formats, published JSON Schemas, `touchstone lint`
 - [x] **0.12** Content discovery, port scanning and service detection tracks
-- [ ] **0.13** SQL injection on a real database engine
+- [x] **0.13** SQL injection on a real database engine
 - [ ] **0.14** XSS, template injection and command injection
 - [ ] **0.15** Path traversal, open redirects and parameter discovery
 - [ ] **0.16** Crawling, endpoint extraction, fingerprinting, JWT and GraphQL

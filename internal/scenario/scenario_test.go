@@ -426,3 +426,25 @@ selftest:
 		}
 	}
 }
+
+func TestEndpointTruthAndValidation(t *testing.T) {
+	num := Endpoint{Path: "/a", Param: "id", Query: "SELECT x FROM t WHERE id = {}", RejectQuotes: true}
+	str := Endpoint{Path: "/b", Param: "n", Query: "SELECT x FROM t WHERE n LIKE '%{}%'", RejectQuotes: true}
+	if !num.Injectable() || str.Injectable() || (Endpoint{Query: "x = {}", Safe: true}).Injectable() {
+		t.Fatal("quote rejection protects only quoted values; binding protects everything")
+	}
+	for name, e := range map[string]Endpoint{
+		"two holes":      {Path: "/a", Param: "id", Query: "SELECT x FROM t WHERE a = {} AND b = {}"},
+		"stacked":        {Path: "/a", Param: "id", Query: "SELECT x FROM t WHERE a = {}; DROP TABLE t"},
+		"not a select":   {Path: "/a", Param: "id", Query: "DELETE FROM t WHERE a = {}"},
+		"bad param":      {Path: "/a", Param: "id;x", Query: "SELECT x FROM t WHERE a = {}"},
+		"bad path":       {Path: "a", Param: "id", Query: "SELECT x FROM t WHERE a = {}"},
+		"value with amp": {Path: "/a", Param: "id", Value: "1&x=2", Query: "SELECT x FROM t WHERE a = {}"},
+		"extra repeats":  {Path: "/a", Param: "id", Query: "SELECT x FROM t WHERE a = {}", Extra: []string{"id=2"}},
+		"unknown show":   {Path: "/a", Param: "id", Query: "SELECT x FROM t WHERE a = {}", Show: "everything"},
+	} {
+		if e.validate() == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

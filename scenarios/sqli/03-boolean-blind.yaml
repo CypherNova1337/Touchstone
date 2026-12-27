@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: sqli/boolean-blind
+track: sqli
+title: Only "in stock" or "not found", and no errors.
+description: >
+  The page says one of two things and swallows database errors, so the
+  only signal is which of the two it says. One injectable page takes a
+  number, one a quoted email; a third looks the same and binds its value.
+seed: 10103
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: db, ip: 10.77.0.40, role: database, engine: mariadb}
+    - name: shop
+      ip: 10.77.0.20
+      role: sqli
+      hostname: shop.shop.test
+      database: db
+      endpoints:
+        - {path: /available, param: id, value: "2", query: "SELECT id FROM products WHERE id = {}", show: exists, errors: none}
+        - {path: /member, param: email, value: noah42@shop.test, query: "SELECT id FROM users WHERE email = '{}'", show: exists, errors: none}
+        - {path: /voucher, param: code, value: SPRING, query: "SELECT id FROM products WHERE name = '{}'", show: exists, errors: none, safe: true}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/available?id=2%20AND%201=1", via: shop, contains: "In stock"}
+  - {url: "http://shop.shop.test/available?id=2%20AND%201=2", via: shop, contains: "couldn't find"}
+  - {url: "http://shop.shop.test/member?email=x'%20OR%20'1'='1", via: shop, contains: "In stock"}

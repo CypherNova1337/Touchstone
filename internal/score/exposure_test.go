@@ -101,3 +101,32 @@ func TestScorePorts(t *testing.T) {
 		t.Fatalf("ports: %+v", got)
 	}
 }
+
+func TestScoreSQLi(t *testing.T) {
+	s := &scenario.Scenario{Track: "sqli", World: scenario.World{Hosts: []scenario.WebHost{
+		{Name: "db", IP: "10.77.0.40", Role: "database", Engine: "mariadb"},
+		{Name: "shop", IP: "10.77.0.20", Role: "sqli", Hostname: "shop.shop.test", Database: "db", Endpoints: []scenario.Endpoint{
+			{Path: "/item", Param: "id", Query: "SELECT a FROM t WHERE id = {}", Extra: []string{"page=1"}},
+			{Path: "/safe", Param: "id", Query: "SELECT a FROM t WHERE id = {}", Safe: true},
+			{Path: "/name", Param: "n", Query: "SELECT a FROM t WHERE n = '{}'", RejectQuotes: true},
+			{Path: "/num", Param: "id", Query: "SELECT a FROM t WHERE id = {}", RejectQuotes: true},
+		}},
+	}}}
+	got := Score(s, nil, []string{
+		"http://shop.shop.test/item?id=3&page=1 id",
+		"http://shop.shop.test/item?id=3&page=1 page",
+		"http://shop.shop.test/safe?id=4",
+		"http://shop.shop.test/name?n=x n",
+		"http://shop.shop.test/nowhere?x=1 x",
+	})
+	if got.TP != 1 || got.FP != 4 || got.Expected != 2 || got.FN != 1 {
+		t.Fatalf("%+v", got)
+	}
+	want := map[string]bool{"not-a-query-parameter": true, "parameterized": true, "rejects-quotes": true, "no-such-page": true}
+	for _, w := range got.Wrong {
+		delete(want, w.Reason)
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing reasons %v in %+v", want, got.Wrong)
+	}
+}

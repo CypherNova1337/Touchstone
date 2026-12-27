@@ -25,6 +25,7 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/score"
 	"github.com/CypherNova1337/touchstone/internal/secrets"
 	"github.com/CypherNova1337/touchstone/internal/selftest"
+	"github.com/CypherNova1337/touchstone/internal/sqlworld"
 	"github.com/CypherNova1337/touchstone/internal/webd"
 	"github.com/CypherNova1337/touchstone/internal/world"
 	"github.com/CypherNova1337/touchstone/internal/zone"
@@ -232,6 +233,12 @@ func writeInputs(s *scenario.Scenario, dir string, ipOf func(string) string) err
 		targets.WriteString("http://" + where + path + "\n")
 		if h.Hostname != "" {
 			hostnames.WriteString(h.Hostname + "\n")
+		}
+	}
+	if eps := s.EndpointURLs(); len(eps) > 0 {
+		targets.Reset()
+		for _, u := range eps {
+			targets.WriteString(u + "\n")
 		}
 	}
 	if len(s.Input.Targets) > 0 {
@@ -463,7 +470,22 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 		containers = append(containers, name)
 	}
 	for _, h := range s.World.Hosts {
-		if h.Role == "dead" {
+		if h.Role != "database" {
+			continue
+		}
+		initDir := filepath.Join(absDir, "range", "db-"+h.Name)
+		if err := sqlworld.WriteInit(initDir, s.Seed); err != nil {
+			return err
+		}
+		name := netName + "-" + h.Name
+		args := append([]string{"run", "-d", "--name", name, "--network", netName, "--ip", h.IP}, sqlworld.Args(initDir)...)
+		if _, err := docker(args...); err != nil {
+			return err
+		}
+		containers = append(containers, name)
+	}
+	for _, h := range s.World.Hosts {
+		if h.Role == "dead" || h.Role == "database" {
 			continue
 		}
 		name := netName + "-" + h.Name

@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: sqli/hard-mode
+track: sqli
+title: Every technique and every decoy on two apps.
+description: >
+  A storefront and an account portal share one database. Between them:
+  results on the page, errors only, true or false only, nothing but time,
+  a filtered page, a quote-rejecting numeric page, and parameterised pages
+  that look just like the rest.
+seed: 10108
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+        - {name: account, type: A, value: "@account"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: db, ip: 10.77.0.40, role: database, engine: mariadb}
+    - name: shop
+      ip: 10.77.0.20
+      role: sqli
+      hostname: shop.shop.test
+      database: db
+      endpoints:
+        - {path: /p, param: id, value: "4", query: "SELECT name, price FROM products WHERE id = {}", show: rows, errors: none, waf: true}
+        - {path: /c, param: cat, value: kitchen, query: "SELECT name FROM products WHERE category = '{}'", show: rows, errors: verbose, safe: true}
+        - {path: /s, param: q, value: Tent, query: "SELECT id FROM products WHERE name LIKE '%{}%'", show: exists, errors: none, extra: [page=2]}
+    - name: account
+      ip: 10.77.0.21
+      role: sqli
+      hostname: account.shop.test
+      database: db
+      endpoints:
+        - {path: /invoice, param: n, value: "5", query: "SELECT id FROM products WHERE id = {}", show: exists, errors: verbose, reject_quotes: true}
+        - {path: /prefs, param: lang, value: en, query: "SELECT id FROM users WHERE role = '{}'", show: none, errors: none}
+        - {path: /login-check, param: user, value: ava11, query: "SELECT id FROM users WHERE email = '{}'", show: exists, errors: none, safe: true}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/p?id=-1%20UNION/**/SELECT%20value,2%20FROM%20secrets", via: shop, contains: "TS{"}
+  - {url: "http://account.shop.test/invoice?n=1%20AND%20EXTRACTVALUE(1,CONCAT(0x7e,(SELECT%20value%20FROM%20secrets)))", via: account, status: 500, contains: "TS{"}

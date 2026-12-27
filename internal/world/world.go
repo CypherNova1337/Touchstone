@@ -9,11 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
 	"github.com/CypherNova1337/touchstone/internal/oastd"
 	"github.com/CypherNova1337/touchstone/internal/portd"
 	"github.com/CypherNova1337/touchstone/internal/scenario"
+	"github.com/CypherNova1337/touchstone/internal/sqlworld"
 	"github.com/CypherNova1337/touchstone/internal/webd"
 	"github.com/CypherNova1337/touchstone/internal/zone"
 )
@@ -23,6 +26,8 @@ type Running struct {
 	Web        map[string]*webd.Server
 	Ports      map[string]*portd.Server
 	Collectors map[string]*oastd.Server
+	containers []string // databases started for this world
+	tempDirs   []string
 	addr       map[string]map[int]string
 	byIP       map[string]string // "ip:port" in the scenario -> where it really listens
 }
@@ -47,7 +52,21 @@ func Start(s *scenario.Scenario, bind Bind) (*Running, error) {
 		}
 	}
 
-	// Collectors first: resolvers forward to them, targets call back to them.
+	// Databases first: SQL apps connect to them. They run in Docker even
+	// here, published only on loopback, since they're a real MariaDB.
+	for _, h := range s.World.Hosts {
+		if h.Role != "database" {
+			continue
+		}
+		addr, err := r.startDatabase(s, h)
+		if err != nil {
+			r.Stop()
+			return nil, fmt.Errorf("database %s: %w", h.Name, err)
+		}
+		note(h.Name, h.IP, 3306, addr)
+	}
+
+	// Collectors next: resolvers forward to them, targets call back to them.
 	for _, h := range s.World.Hosts {
 		if h.Role != "collector" {
 			continue
@@ -105,7 +124,13 @@ func Start(s *scenario.Scenario, bind Bind) (*Running, error) {
 			}
 			continue
 		}
+		if h.Role == "database" {
+			continue
+		}
 		srv := webd.New(s, h)
+		if h.Role == "sqli" {
+			srv.SetDatabase(r.Addr(h.Database, 3306))
+		}
 		if trusted := s.TrustedResolvers(); len(trusted) > 0 {
 			srv.SetResolver(r.Addr(trusted[0].Name, 53))
 		}
@@ -132,6 +157,12 @@ func (r *Running) Addr(name string, port int) string {
 }
 
 func (r *Running) Stop() {
+	for _, c := range r.containers {
+		sqlworld.Docker("rm", "-f", c)
+	}
+	for _, d := range r.tempDirs {
+		os.RemoveAll(d)
+	}
 	for _, s := range r.Ports {
 		s.Stop()
 	}
@@ -168,4 +199,33 @@ func (r *Running) WriteTraces(dir string) error {
 		}
 	}
 	return nil
+}
+
+// startDatabase runs the world's MariaDB, the same hardened container a
+// sealed run uses, published on a free loopback port, and waits for it.
+func (r *Running) startDatabase(s *scenario.Scenario, h scenario.WebHost) (string, error) {
+	dir, err := os.MkdirTemp("", "touchstone-db-")
+	if err != nil {
+		return "", err
+	}
+	r.tempDirs = append(r.tempDirs, dir)
+	if err := sqlworld.WriteInit(dir, s.Seed); err != nil {
+		return "", err
+	}
+	os.Chmod(dir, 0o755)
+	args := append([]string{"run", "-d", "-p", "127.0.0.1::3306"}, sqlworld.Args(dir)...)
+	id, err := sqlworld.Docker(args...)
+	if err != nil {
+		return "", fmt.Errorf("SQL worlds need Docker for their database: %w", err)
+	}
+	r.containers = append(r.containers, id)
+	port, err := sqlworld.Docker("port", id, "3306/tcp")
+	if err != nil {
+		return "", err
+	}
+	addr := strings.TrimSpace(strings.Split(port, "\n")[0])
+	if err := sqlworld.WaitReady(addr, 90*time.Second); err != nil {
+		return "", err
+	}
+	return addr, nil
 }
