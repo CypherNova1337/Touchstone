@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://cyphernova1337.github.io/Touchstone/"><b>Live scorecard</b></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#scenarios">Scenarios</a> ·
   <a href="#what-gets-measured">Metrics</a> ·
@@ -55,7 +56,7 @@ and tells you exactly what it got wrong and why.
   <img src="docs/assets/site.png" alt="The Touchstone scorecard site: stats, and a board of every tool's F1 on every track" width="860">
 </p>
 
-<p align="center"><sub>The scorecard every release publishes: 27 tools, 70 worlds, holdout seeds, and the F1 of every tool on every track.</sub></p>
+<p align="center"><sub>The scorecard every release publishes at <a href="https://cyphernova1337.github.io/Touchstone/">cyphernova1337.github.io/Touchstone</a>: 27 tools, 70 worlds, holdout seeds, and the F1 of every tool on every track.</sub></p>
 
 ## Why did it get that wrong?
 
