@@ -29,6 +29,9 @@ func Load(dir string) ([]runner.Result, error) {
 		if err := json.Unmarshal(b, &r); err != nil {
 			return fmt.Errorf("%s: %w", p, err)
 		}
+		if r.Format > runner.ResultFormat {
+			return fmt.Errorf("%s: written by a newer Touchstone (result format %d); upgrade to read it", p, r.Format)
+		}
 		r.Dir = filepath.Dir(p)
 		out = append(out, r)
 		return nil
@@ -36,7 +39,11 @@ func Load(dir string) ([]runner.Result, error) {
 	return out, err
 }
 
+// CardFormat is the version of scorecard.json this Touchstone writes.
+const CardFormat = 1
+
 type Card struct {
+	Format    int         `json:"format"` // scorecard.json version
 	Generated time.Time   `json:"generated"`
 	Runs      int         `json:"runs_per_pair"`
 	Holdout   string      `json:"holdout_key,omitempty"` // fingerprint of the key every run's seed came from
@@ -108,7 +115,7 @@ func f1(p, r float64) float64 {
 // Build aggregates results. Precision and recall are micro-averaged:
 // summed over every run before dividing, so bigger worlds weigh more.
 func Build(results []runner.Result) Card {
-	card := Card{Generated: time.Now().UTC()}
+	card := Card{Format: CardFormat, Generated: time.Now().UTC()}
 	for i, r := range results {
 		if i == 0 {
 			card.Holdout = r.Holdout

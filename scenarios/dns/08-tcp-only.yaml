@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
 id: dns/tcp-fallback
 track: dns
 title: Every UDP answer comes back truncated, so TCP is the only way in.

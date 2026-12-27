@@ -1,0 +1,297 @@
+{
+  "$defs": {
+    "Output": {
+      "properties": {
+        "Field": {
+          "description": "jsonl key holding the hostname",
+          "type": "string"
+        },
+        "File": {
+          "description": "in {out}; empty means the tool's stdout",
+          "type": "string"
+        },
+        "Format": {
+          "description": "lines (first field of each line) or jsonl",
+          "enum": [
+            "jsonl",
+            "lines"
+          ],
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Result": {
+      "properties": {
+        "expected": {
+          "type": "integer"
+        },
+        "f1": {
+          "type": "number"
+        },
+        "false_negatives": {
+          "type": "integer"
+        },
+        "false_positives": {
+          "type": "integer"
+        },
+        "found": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "missed": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "neutral": {
+          "type": "integer"
+        },
+        "precision": {
+          "type": "number"
+        },
+        "recall": {
+          "type": "number"
+        },
+        "reported": {
+          "type": "integer"
+        },
+        "reported_names": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "true_positives": {
+          "type": "integer"
+        },
+        "wrong": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Wrong"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Stats": {
+      "properties": {
+        "by_type": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dropped": {
+          "type": "integer"
+        },
+        "hijacked": {
+          "type": "integer"
+        },
+        "off_target": {
+          "description": "names outside the domain under test",
+          "type": "integer"
+        },
+        "queries": {
+          "type": "integer"
+        },
+        "refused": {
+          "type": "integer"
+        },
+        "resolver": {
+          "type": "string"
+        },
+        "servfail": {
+          "type": "integer"
+        },
+        "tcp": {
+          "type": "integer"
+        },
+        "udp": {
+          "type": "integer"
+        },
+        "unique_names": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "Wrong": {
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "reason": {
+          "description": "wildcard, hijacked, no-address, nonexistent, out-of-scope",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://cyphernova1337.github.io/Touchstone/schema/result-1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One tool on one world, one run. Later versions may add fields.",
+  "properties": {
+    "collector": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Stats"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "command": {
+      "type": "string"
+    },
+    "dns": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Stats"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "error": {
+      "type": "string"
+    },
+    "exit_code": {
+      "type": "integer"
+    },
+    "format": {
+      "description": "result.json version",
+      "type": "integer"
+    },
+    "holdout_key": {
+      "type": "string"
+    },
+    "http_requests": {
+      "type": "integer"
+    },
+    "maintainer_reviewed": {
+      "type": "boolean"
+    },
+    "mode": {
+      "type": "string"
+    },
+    "off_target_queries": {
+      "type": "integer"
+    },
+    "output": {
+      "$ref": "#/$defs/Output"
+    },
+    "queries": {
+      "type": "integer"
+    },
+    "queries_per_find": {
+      "type": "number"
+    },
+    "run": {
+      "type": "integer"
+    },
+    "scenario": {
+      "type": "string"
+    },
+    "scenario_path": {
+      "type": "string"
+    },
+    "score": {
+      "$ref": "#/$defs/Result"
+    },
+    "seconds": {
+      "type": "number"
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "seed_offset": {
+      "type": "integer"
+    },
+    "silent_failure": {
+      "type": "string"
+    },
+    "subnet": {
+      "description": "where the world was moved for this run",
+      "type": "string"
+    },
+    "timed_out": {
+      "type": "boolean"
+    },
+    "title": {
+      "type": "string"
+    },
+    "tool": {
+      "type": "string"
+    },
+    "tool_version": {
+      "type": "string"
+    },
+    "track": {
+      "type": "string"
+    },
+    "web": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Stats"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "when": {
+      "format": "date-time",
+      "type": "string"
+    }
+  },
+  "title": "Touchstone result.json, format 1",
+  "type": "object"
+}

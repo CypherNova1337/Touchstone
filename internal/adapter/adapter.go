@@ -18,7 +18,11 @@ var (
 	placeholderRe = regexp.MustCompile(`\{[a-z_]+\}`)
 )
 
+// Format is the version of the adapter file format this Touchstone reads.
+const Format = 1
+
 type Adapter struct {
+	Format   int      `yaml:"format"` // file format version; 1 when missing
 	Name     string   `yaml:"name"`
 	Version  string   `yaml:"version"`
 	Homepage string   `yaml:"homepage"`
@@ -51,6 +55,9 @@ func Load(path string) (*Adapter, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	a.Path = path
+	if a.Format > Format || a.Format < 0 {
+		return nil, fmt.Errorf("%s: format %d isn't one this Touchstone reads (%d); upgrade Touchstone", path, a.Format, Format)
+	}
 	if a.Name == "" {
 		a.Name = strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
 	}

@@ -65,7 +65,9 @@ jobs:
           ./touchstone run -q -tool adapters -scenario scenarios -parallel 4 $args -out results/release || status=$?
           rm -f "$key"
           exit ${status:-0}
-      - run: ./touchstone site -out site results/release
+      - run: |
+          ./touchstone site -out site results/release
+          cp -r docs/schema site/schema
       - name: Attach the scorecard to the release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:

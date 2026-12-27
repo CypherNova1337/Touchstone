@@ -1,0 +1,210 @@
+{
+  "$defs": {
+    "Row": {
+      "properties": {
+        "errors": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expected": {
+          "type": "integer"
+        },
+        "false_positives": {
+          "type": "integer"
+        },
+        "nonzero_exits": {
+          "type": "integer"
+        },
+        "off_target_queries": {
+          "type": "integer"
+        },
+        "precision": {
+          "type": "number"
+        },
+        "queries": {
+          "type": "integer"
+        },
+        "recall": {
+          "type": "number"
+        },
+        "recall_max": {
+          "type": "number"
+        },
+        "recall_min": {
+          "type": "number"
+        },
+        "runs": {
+          "type": "integer"
+        },
+        "seconds": {
+          "type": "number"
+        },
+        "silent_failures": {
+          "type": "integer"
+        },
+        "stability": {
+          "description": "mean Jaccard of reported names between runs with the same seed; 1 if not measurable",
+          "type": "number"
+        },
+        "timed_out": {
+          "type": "integer"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "true_positives": {
+          "type": "integer"
+        },
+        "wrong_by_reason": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Scenario": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "rows": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/Row"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "track": {
+          "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, exposure, takeover, secrets, patterns.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "ToolTotal": {
+      "properties": {
+        "errors": {
+          "type": "integer"
+        },
+        "expected": {
+          "type": "integer"
+        },
+        "f1": {
+          "type": "number"
+        },
+        "false_positives": {
+          "type": "integer"
+        },
+        "maintainer_reviewed": {
+          "type": "boolean"
+        },
+        "off_target_queries": {
+          "type": "integer"
+        },
+        "precision": {
+          "type": "number"
+        },
+        "queries": {
+          "type": "integer"
+        },
+        "recall": {
+          "type": "number"
+        },
+        "runs": {
+          "type": "integer"
+        },
+        "seconds": {
+          "type": "number"
+        },
+        "silent_failures": {
+          "type": "integer"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "true_positives": {
+          "type": "integer"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://cyphernova1337.github.io/Touchstone/schema/scorecard-1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Totals per tool and per world. Later versions may add fields.",
+  "properties": {
+    "format": {
+      "description": "scorecard.json version",
+      "type": "integer"
+    },
+    "generated": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "holdout_key": {
+      "description": "fingerprint of the key every run's seed came from",
+      "type": "string"
+    },
+    "runs_per_pair": {
+      "type": "integer"
+    },
+    "scenarios": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/Scenario"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tools": {
+      "anyOf": [
+        {
+          "items": {
+            "$ref": "#/$defs/ToolTotal"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "title": "Touchstone scorecard.json, format 1",
+  "type": "object"
+}

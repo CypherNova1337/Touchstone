@@ -1,3 +1,5 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
 name: novalure
 version: 2.4.0 (82e9b63)
 homepage: https://github.com/CypherNova1337/NovaLure

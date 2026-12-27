@@ -1,0 +1,602 @@
+{
+  "$defs": {
+    "File": {
+      "additionalProperties": false,
+      "properties": {
+        "decoys": {
+          "items": {
+            "enum": [
+              "api-key-placeholder",
+              "aws-example",
+              "aws-example-secret",
+              "data-uri",
+              "git-sha",
+              "github-placeholder",
+              "integrity",
+              "sha256",
+              "stripe-publishable",
+              "stripe-test",
+              "uuid"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "description": "bundle, sourcemap, env, config",
+          "enum": [
+            "bundle",
+            "config",
+            "env",
+            "sourcemap"
+          ],
+          "type": "string"
+        },
+        "lines": {
+          "description": "bundle: 1 for a single minified line",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "secrets": {
+          "items": {
+            "enum": [
+              "aws-access-key",
+              "aws-secret-key",
+              "github-fine-grained",
+              "github-token",
+              "gitlab-token",
+              "google-api-key",
+              "jwt",
+              "npm-token",
+              "private-key",
+              "sendgrid",
+              "slack-bot-token",
+              "slack-webhook",
+              "stripe-live"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "size": {
+          "description": "approximate bytes of filler",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "Input": {
+      "additionalProperties": false,
+      "properties": {
+        "candidates": {
+          "description": "origin track: host names whose IPs the tool gets; empty means every non-front host",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "resolvers": {
+          "description": "resolver names; empty means all",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "seeds": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "targets": {
+          "description": "takeover track: the subdomains handed to the tool",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "wordlist": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Probe": {
+      "additionalProperties": false,
+      "properties": {
+        "contains": {
+          "description": "text the body must contain",
+          "type": "string"
+        },
+        "expect": {
+          "description": "an IP, NXDOMAIN, NODATA, SERVFAIL, REFUSED, TRUNCATED or \"any\"",
+          "type": "string"
+        },
+        "expect_header": {
+          "description": "\"Name: value\" that must be in the response; \"Name:\" alone means present",
+          "type": "string"
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "request headers to send",
+          "type": "object"
+        },
+        "missing": {
+          "description": "text the body must not contain",
+          "type": "string"
+        },
+        "no_header": {
+          "description": "response header that must be absent",
+          "type": "string"
+        },
+        "query": {
+          "type": "string"
+        },
+        "status": {
+          "description": "expected status code; 0 means any",
+          "type": "integer"
+        },
+        "tries": {
+          "type": "integer"
+        },
+        "type": {
+          "type": "string"
+        },
+        "url": {
+          "description": "fetched from the via host with the URL's host as Host header",
+          "type": "string"
+        },
+        "via": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Record": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "rotate": {
+          "type": "boolean"
+        },
+        "type": {
+          "enum": [
+            "A",
+            "AAAA",
+            "CNAME",
+            "TXT"
+          ],
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "values": {
+          "description": "with rotate: one is picked per answer",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Resolver": {
+      "additionalProperties": false,
+      "properties": {
+        "drop": {
+          "description": "fraction of queries silently dropped",
+          "type": "number"
+        },
+        "hijack_ip": {
+          "description": "answer NXDOMAIN with this A record instead",
+          "type": "string"
+        },
+        "ip": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "qps": {
+          "description": "above this rate, answer REFUSED",
+          "type": "integer"
+        },
+        "servfail": {
+          "description": "fraction answered with SERVFAIL",
+          "type": "number"
+        },
+        "tcp_only": {
+          "description": "every UDP answer is truncated",
+          "type": "boolean"
+        },
+        "trusted": {
+          "description": "listed in {trusted}; defaults to honest resolvers",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "Site": {
+      "additionalProperties": false,
+      "properties": {
+        "dynamic": {
+          "description": "every response carries a fresh token and timestamp",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "Spec": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "enum": [
+            "aws-keys",
+            "github",
+            "gitlab",
+            "google-api",
+            "idor",
+            "jwt",
+            "lfi",
+            "npm",
+            "private-key",
+            "rce",
+            "redirect",
+            "sendgrid",
+            "slack-token",
+            "slack-webhook",
+            "ssrf",
+            "ssti",
+            "stripe"
+          ],
+          "type": "string"
+        },
+        "match": {
+          "description": "extra lines that should match",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "neutral": {
+          "description": "extra lines that score neither way",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "nomatch": {
+          "description": "extra lines that shouldn't",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Truth": {
+      "additionalProperties": false,
+      "properties": {
+        "expect": {
+          "description": "relative to the domain; empty means every real name",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ignore": {
+          "description": "real names that score neither way",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "origins": {
+          "description": "origin track: host names; empty means every host with role origin",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "WebHost": {
+      "additionalProperties": false,
+      "properties": {
+        "callback": {
+          "description": "ssrf: \"http\" (look up and fetch) or \"dns\" (look up only)",
+          "enum": [
+            "dns",
+            "http"
+          ],
+          "type": "string"
+        },
+        "callback_delay": {
+          "description": "ssrf: call back this long after the request",
+          "type": "string"
+        },
+        "catch_all": {
+          "description": "how every other path is answered: spa, login, empty, ok, deny, json-404",
+          "enum": [
+            "deny",
+            "empty",
+            "json-404",
+            "login",
+            "ok",
+            "spa"
+          ],
+          "type": "string"
+        },
+        "cert": {
+          "description": "names on the TLS certificate",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "claimed": {
+          "description": "service: names that have a site; any other name gets the unclaimed page",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cors": {
+          "description": "cors: reflect, null, prefix, suffix, unescaped-dot, subdomain, strict, wildcard, wildcard-creds",
+          "enum": [
+            "null",
+            "prefix",
+            "reflect",
+            "strict",
+            "subdomain",
+            "suffix",
+            "unescaped-dot",
+            "wildcard",
+            "wildcard-creds"
+          ],
+          "type": "string"
+        },
+        "crlf": {
+          "description": "crlf: \"raw\" (default) or \"unicode\" (only U+560D/U+560A become CR/LF)",
+          "enum": [
+            "raw",
+            "unicode"
+          ],
+          "type": "string"
+        },
+        "delay": {
+          "description": "wait this long before answering",
+          "type": "string"
+        },
+        "domain": {
+          "description": "collector: the callback domain it answers for",
+          "type": "string"
+        },
+        "expose": {
+          "description": "exposure kinds served, e.g. git, env, phpinfo",
+          "items": {
+            "enum": [
+              "actuator",
+              "ds-store",
+              "env",
+              "env-example",
+              "git",
+              "listing",
+              "phpinfo",
+              "server-status",
+              "sql-dump"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "hbh_header": {
+          "description": "hbh: the header whose removal changes the answer (default X-Forwarded-For)",
+          "type": "string"
+        },
+        "hostname": {
+          "description": "name used in the target URL instead of the address",
+          "type": "string"
+        },
+        "https_only": {
+          "description": "port 80 redirects to https",
+          "type": "boolean"
+        },
+        "inject": {
+          "description": "ssrf, reflect, open-redirect: where input is read, e.g. header:Referer or param:url",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ip": {
+          "type": "string"
+        },
+        "jitter": {
+          "description": "pages carry random padding, so their size changes on every request",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "no_https": {
+          "type": "boolean"
+        },
+        "path": {
+          "description": "target: path and query handed to the tool, e.g. /fetch?url=x",
+          "type": "string"
+        },
+        "redirect_to": {
+          "description": "role redirect: where everything goes",
+          "type": "string"
+        },
+        "role": {
+          "description": "what the host plays; see docs/scenarios.md for each role",
+          "enum": [
+            "app",
+            "closed",
+            "collector",
+            "cors",
+            "crlf",
+            "crlf-safe",
+            "dead",
+            "default",
+            "front",
+            "hbh",
+            "lookalike",
+            "open-redirect",
+            "origin",
+            "quote",
+            "redirect",
+            "reflect",
+            "service",
+            "ssrf",
+            "unrelated"
+          ],
+          "type": "string"
+        },
+        "root_redirect": {
+          "description": "answer / with a redirect here, e.g. /en/",
+          "type": "string"
+        },
+        "service": {
+          "description": "service and quote: github, s3, surge, readthedocs",
+          "enum": [
+            "github",
+            "readthedocs",
+            "s3",
+            "surge"
+          ],
+          "type": "string"
+        },
+        "site": {
+          "description": "lookalike and unrelated: the other site's name",
+          "type": "string"
+        },
+        "vhost_only": {
+          "description": "serve the site only for the right Host header",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "World": {
+      "additionalProperties": false,
+      "properties": {
+        "corpus": {
+          "$ref": "#/$defs/Spec",
+          "description": "patterns worlds: one-line cases, a file each"
+        },
+        "files": {
+          "description": "secrets worlds: generated files handed to the tool",
+          "items": {
+            "$ref": "#/$defs/File"
+          },
+          "type": "array"
+        },
+        "hosts": {
+          "items": {
+            "$ref": "#/$defs/WebHost"
+          },
+          "type": "array"
+        },
+        "resolvers": {
+          "items": {
+            "$ref": "#/$defs/Resolver"
+          },
+          "type": "array"
+        },
+        "site": {
+          "$ref": "#/$defs/Site"
+        },
+        "zones": {
+          "items": {
+            "$ref": "#/$defs/Zone"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Zone": {
+      "additionalProperties": false,
+      "properties": {
+        "forward": {
+          "description": "\"@host\": resolvers pass every query for this zone to that collector",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/Record"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A world with a known answer key. See docs/scenarios.md.",
+  "properties": {
+    "description": {
+      "type": "string"
+    },
+    "format": {
+      "description": "file format version; 1 when missing",
+      "type": "integer"
+    },
+    "id": {
+      "type": "string"
+    },
+    "input": {
+      "$ref": "#/$defs/Input"
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "selftest": {
+      "items": {
+        "$ref": "#/$defs/Probe"
+      },
+      "type": "array"
+    },
+    "subnet": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    },
+    "track": {
+      "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, exposure, takeover, secrets, patterns.",
+      "type": "string"
+    },
+    "truth": {
+      "$ref": "#/$defs/Truth"
+    },
+    "world": {
+      "$ref": "#/$defs/World"
+    }
+  },
+  "title": "Touchstone scenario, format 1",
+  "type": "object"
+}
