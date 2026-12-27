@@ -52,10 +52,46 @@ tool inside each world on a sealed Docker network, grades every answer,
 and tells you exactly what it got wrong and why.
 
 <p align="center">
-  <img src="docs/assets/scorecard.png" alt="HTML scorecard comparing dns-helix 1.0.2 with a fixed build" width="820">
+  <img src="docs/assets/site.png" alt="The Touchstone scorecard site: stats, and a board of every tool's F1 on every track" width="860">
 </p>
 
-<p align="center"><sub>dns-helix before and after fixing the three bugs Touchstone found in it: 2% recall with 1,735 wrong answers, to 92% recall with none.</sub></p>
+<p align="center"><sub>The scorecard every release publishes: 27 tools, 70 worlds, holdout seeds, and the F1 of every tool on every track.</sub></p>
+
+## Why did it get that wrong?
+
+Every DNS query and HTTP request a tool makes is recorded, with what the
+world answered. `touchstone explain` reads that back for every wrong or
+missed answer:
+
+```text
+$ touchstone explain -tool dnsx results/latest
+dnsx on dns/nxdomain-hijack, run 1: precision 6%, recall 100%
+
+Traffic  271 DNS queries for 83 names (0 over TCP), 0 HTTP requests, peak 136 a second over 1.1s
+         129× NXDOMAIN, 127× hijacked, 8× NODATA, 7× NOERROR
+
+Wrong (44)
+
+  hijacked: 44
+  assets.target.test
+    honest said it doesn't exist; it believed hijack's made-up address
+      1× hijack A: hijacked → 198.51.100.99
+      1× hijack AAAA: hijacked
+      1× honest AAAA: NXDOMAIN
+  auth.target.test
+    honest said it doesn't exist; it believed hijack's made-up address
+      1× hijack A: hijacked → 198.51.100.99
+      1× hijack AAAA: hijacked
+      1× honest A: NXDOMAIN
+      1× honest AAAA: NXDOMAIN
+    … and 42 more like these (-examples or -json for all)
+```
+
+It knows the usual ways tools fail: trusting a hijacking resolver, giving
+up after truncated UDP answers instead of retrying over TCP, asking for A
+when the host only has AAAA, following CNAMEs that loop, taking a
+catch-all page for an exposed file, stopping before a delayed callback
+arrives.
 
 ## Why
 
@@ -91,7 +127,12 @@ and tells you exactly what it got wrong and why.
 - **Holdout seeds.** `-holdout KEYFILE` derives every world's seed from a
   secret key, so published scores come from worlds no tool has seen.
 - **A scorecard site per release.** `touchstone site` turns any results
-  folder into a static leaderboard per track; each release publishes one.
+  folder into a board of every tool on every track, a precision/recall
+  chart and leaderboard per track, and SVG badges for tool authors.
+- **Traffic traces and explanations.** Every query and request is
+  recorded; `touchstone explain` says why each answer was wrong or missed.
+- **Fuzzed.** Everything that reads input from a tool, a scenario or a
+  results folder is fuzz-tested, in CI on every push.
 - **Parallel when you want it.** `-parallel 6` gives each
   worker its own /24, so 252 runs take a little over two minutes.
 - **Scorecards in Markdown, HTML and JSON**, `diff` between any two runs,
@@ -381,7 +422,8 @@ regressions against your main branch.
 | `touchstone run` | Score adapters against scenarios. `-repeat`, `-reseed`, `-holdout`, `-parallel`, `-track`, `-fail-under`, `-local` |
 | `touchstone diff OLD NEW` | Pair-by-pair changes between two result folders; exits 3 on a regression |
 | `touchstone report [-rescore] DIR` | Rebuild scorecards, optionally re-grading every run from its saved output |
-| `touchstone site [-out DIR] DIR` | Build the static scorecard site: a leaderboard per track, full scorecards and JSON |
+| `touchstone site [-out DIR] DIR` | Build the static scorecard site: the board, a leaderboard and chart per track, badges, full scorecards and JSON |
+| `touchstone explain [-tool T] [-scenario S] DIR` | Why each answer was wrong or missed, from the run's traffic; `-json` for all of it |
 | `touchstone list` | The scenario catalogue |
 | `touchstone truth FILE` | A world's answer key: names, hosts, exposures, takeovers or planted values; `-files DIR` writes a secrets or patterns world's files out |
 | `touchstone selftest [PATH]` | Check worlds behave as written |
@@ -404,6 +446,7 @@ sealed and needs permission to bind port 53.
 - [x] **0.7** Nuclei templates against the web and OAST worlds
 - [x] **0.8** Exposure and takeover tracks, with nuclei and baseline adapters
 - [x] **0.9** Holdout seeds, shuffled addresses, seeded hostnames in web worlds, and a scorecard site per release
+- [x] **0.10** Traffic traces and `explain`, the scorecard board, precision/recall charts and badges, fuzzing
 - [ ] **1.0** Frozen scenario format and result schema, maintainer-reviewed adapters
 
 ## FAQ

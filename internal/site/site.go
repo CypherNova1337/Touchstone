@@ -6,7 +6,6 @@ package site
 import (
 	"bytes"
 	"fmt"
-	"html/template"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -31,7 +30,12 @@ var Tracks = []struct{ ID, Name, About string }{
 	{"patterns", "Pattern collections", "gf patterns against corpora where every line is known to be a match or a near miss."},
 }
 
-var trackRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+var (
+	trackRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
+	toolRe  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$`)
+)
+
+type badgeRef struct{ Tool, Track string }
 
 type section struct {
 	ID, Name, About string
@@ -39,6 +43,9 @@ type section struct {
 }
 
 type index struct {
+	Board     []boardRow
+	Charts    map[string][]point
+	Badges    []badgeRef
 	Version   string
 	Generated time.Time
 	Holdout   string
@@ -82,14 +89,45 @@ func Write(dir, version, repo string, results []runner.Result) error {
 		idx.Sections = append(idx.Sections, section{t, t, "", report.Build(byTrack[t])})
 	}
 
-	if err := os.MkdirAll(filepath.Join(dir, "tracks"), 0o755); err != nil {
-		return err
+	idx.Board = board(idx.Sections)
+	idx.Charts = map[string][]point{}
+	for _, sec := range idx.Sections {
+		idx.Charts[sec.ID] = scatter(sec.Card)
+	}
+	for _, d := range []string{"tracks", "badges"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			return err
+		}
+	}
+	if len(idx.Board) > 0 {
+		idx.Badges = []badgeRef{{Tool: idx.Board[0].Tool, Track: ""}}
+		for _, c := range idx.Board[0].Cells {
+			if c.Has {
+				idx.Badges = append(idx.Badges, badgeRef{Tool: idx.Board[0].Tool, Track: c.Track})
+				break
+			}
+		}
 	}
 	var b bytes.Buffer
 	if err := indexPage.Execute(&b, idx); err != nil {
 		return err
 	}
-	files := map[string][]byte{"index.html": b.Bytes()}
+	files := map[string][]byte{}
+	for _, row := range idx.Board {
+		if !toolRe.MatchString(row.Tool) {
+			return fmt.Errorf("tool name %q can't be a file name", row.Tool)
+		}
+		if err := os.MkdirAll(filepath.Join(dir, "badges", row.Tool), 0o755); err != nil {
+			return err
+		}
+		files[filepath.Join("badges", row.Tool+".svg")] = []byte(badge("all tracks", row.Mean))
+		for _, c := range row.Cells {
+			if c.Has {
+				files[filepath.Join("badges", row.Tool, c.Track+".svg")] = []byte(badge(c.Track, c.F1))
+			}
+		}
+	}
+	files["index.html"] = b.Bytes()
 	js, err := report.JSON(all)
 	if err != nil {
 		return err
@@ -108,45 +146,3 @@ func Write(dir, version, repo string, results []runner.Result) error {
 	}
 	return nil
 }
-
-var indexPage = template.Must(template.New("index").Funcs(report.Funcs).Parse(`<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Touchstone {{.Version}} scorecard</title>
-<meta name="description" content="Known-answer scores for recon and web security tools, from Touchstone {{.Version}}.">
-<style>` + report.Style + `
-nav{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 8px}nav a{color:var(--mut);text-decoration:none}nav a:hover{color:var(--ink)}
-.stats{display:flex;flex-wrap:wrap;gap:24px;margin:0 0 8px}.stats b{display:block;font-size:24px}
-.about{color:var(--mut);margin:0 0 10px;max-width:760px}
-a{color:inherit}a.more{font-size:14px}
-footer{margin-top:48px;color:var(--mut);font-size:14px}
-</style>
-</head>
-<body><main>
-<h1>Touchstone {{.Version}}</h1>
-<p class="sub">Known-answer scores for recon and web security tools · generated {{.Generated.Format "2006-01-02"}}{{with .Holdout}} · holdout key {{.}}{{end}}</p>
-<div class="stats"><span><b>{{.Tools}}</b>tools</span><span><b>{{.Worlds}}</b>worlds</span><span><b>{{.Runs}}</b>runs</span><span><b>{{len .Sections}}</b>tracks</span></div>
-{{if .Holdout}}<p class="about">Every world was run with a seed derived from a key that only the maintainer holds, so labels, values and addresses were new to every tool.</p>{{end}}
-<nav>{{range .Sections}}<a href="#{{.ID}}">{{.Name}}</a>{{end}}</nav>
-{{range .Sections}}
-<h2 id="{{.ID}}">{{.Name}}</h2>
-{{with .About}}<p class="about">{{.}}</p>{{end}}
-<div class="scroll"><table>
-<tr><th>Tool</th><th>Version</th><th>Precision</th><th>Recall</th><th>F1</th><th>Wrong</th><th>Silent</th></tr>
-{{range .Card.Tools}}<tr>
-<td><b>{{.Tool}}</b></td><td>{{.Version}}</td>
-<td><div class="meter {{cls .Precision}}"><span><i style="width:{{w .Precision}}%"></i></span>{{pct .Precision}}</div></td>
-<td><div class="meter {{cls .Recall}}"><span><i style="width:{{w .Recall}}%"></i></span>{{pct .Recall}}</div></td>
-<td>{{printf "%.2f" .F1}}</td><td>{{.FP}}</td><td>{{.Silent}} / {{.Runs}}</td>
-</tr>{{end}}
-</table></div>
-<p><a class="more" href="tracks/{{.ID}}.html">Every world in this track</a> · <a class="more" href="tracks/{{.ID}}.json">JSON</a></p>
-{{end}}
-<footer>
-<p>Precision is how many reported answers were right, recall how many right answers were reported; both are summed over every run before dividing. Silent counts runs that exited cleanly with nothing to show while there was something to find.</p>
-<p>{{with .Repo}}<a href="{{.}}">Source, scenarios and adapters</a> · <a href="{{.}}/blob/main/docs/scoring.md">How scoring works</a> · {{end}}<a href="scorecard.json">All results as JSON</a></p>
-</footer>
-</main></body></html>
-`))

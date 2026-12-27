@@ -25,6 +25,20 @@ jobs:
           CGO_ENABLED=0 go build -o touchstone ./cmd/touchstone
           "$(go env GOPATH)/bin/govulncheck" -mode=binary ./touchstone
 
+  fuzz:
+    runs-on: ubuntu-latest
+    needs: unit
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+      - name: Fuzz everything that reads untrusted input
+        run: |
+          for t in dnsd:FuzzServe oastd:FuzzAPI webd:FuzzHandle score:FuzzParsers scenario:FuzzLoad trace:FuzzRead; do
+            go test -run='^$' -fuzz="^${t#*:}$" -fuzztime=20s "./internal/${t%%:*}"
+          done
+
   range:
     runs-on: ubuntu-latest
     needs: unit

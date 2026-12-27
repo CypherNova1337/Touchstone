@@ -7,7 +7,8 @@ import (
 )
 
 // Style is the stylesheet every Touchstone page shares.
-const Style = `:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#14181c,#e6eaee);--mut:light-dark(#5b6670,#9aa6b1);--rule:light-dark(#dde3e8,#26303a);--good:#1f9d55;--mid:#d69e2e;--bad:#e3342f;--bar:light-dark(#eef2f5,#1b232b)}
+const Style = `:root{color-scheme:light dark;--bg:light-dark(#f6f4ef,#0e1114);--ink:light-dark(#191919,#e8ecef);--mut:light-dark(#5b6670,#98a3ad);--rule:light-dark(#e3e0d8,#262e36);--good:light-dark(#1f9d55,#0aac23);--mid:light-dark(#c88a04,#d28e05);--bad:light-dark(#dc3c3d,#eb6263);--bar:light-dark(#ece9e1,#1d242b);--gold:#d4a017}
+body{border-top:4px solid var(--gold)}h1{letter-spacing:-.02em}h1:first-letter{color:var(--gold)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
 main{max-width:1100px;margin:0 auto;padding:32px 16px 64px}
