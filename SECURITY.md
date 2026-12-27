@@ -97,9 +97,10 @@ regular files only, with a size and event cap.
 The holdout key is read from a file, never from the command line, and
 Touchstone warns if other users can read it. It is used only to derive
 seeds; results and scorecards carry a 12-character fingerprint of it. In
-the release workflow the key comes from a repository secret, is written
-to a file only the runner user can read, and is deleted as soon as the
-run ends. Tools never see it.
+the release workflow each release gets its own key, an HMAC of the tag
+under a repository secret; it is written to a file only the runner user
+can read and deleted as soon as the run ends. Tools never see it, and the
+secret itself is never written anywhere.
 
 ## Supply chain
 

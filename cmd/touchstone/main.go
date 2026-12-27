@@ -11,7 +11,8 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 )
 
-const version = "0.10.0"
+// version is set from the tag in release builds (-ldflags "-X main.version=...").
+var version = "0.10.3"
 
 const usage = `touchstone %s: score recon tools against worlds with known answers
 

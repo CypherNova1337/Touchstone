@@ -173,7 +173,9 @@ and the world's ID. The same key always gives the same worlds, so a run
 can be repeated, but without the key nobody can produce them in advance.
 Results record a short fingerprint of the key, never the key. Use a new
 key for every published run: once results are out, their seeds can be
-read from them.
+read from them. The release workflow does this on its own: it derives
+each release's key from the `TOUCHSTONE_HOLDOUT_KEY` secret and the tag,
+so one secret gives every release fresh seeds.
 
 ## Diffs
 

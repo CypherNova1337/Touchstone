@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.3
+
+- Release builds take their version from the tag, so binaries and the
+  scorecard site always show the version they were released as.
+- Each release derives its own holdout key from the secret and the tag,
+  so published seeds are never reused between releases.
+- The README links the live scorecard.
+
 ## 0.10.0
 
 - Traffic traces: resolvers and web hosts record every query and request
