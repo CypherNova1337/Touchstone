@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strings"
 
@@ -12,7 +13,19 @@ import (
 )
 
 // version is set from the tag in release builds (-ldflags "-X main.version=...").
-var version = "0.10.3"
+// Without that, it comes from the version Go records in the binary: the
+// tag for go install, or one made from the git commit for a checkout.
+var version = ""
+
+func init() {
+	if version != "" {
+		return
+	}
+	version = "dev"
+	if bi, ok := debug.ReadBuildInfo(); ok && strings.HasPrefix(bi.Main.Version, "v") {
+		version = strings.TrimPrefix(bi.Main.Version, "v")
+	}
+}
 
 const usage = `touchstone %s: score recon tools against worlds with known answers
 

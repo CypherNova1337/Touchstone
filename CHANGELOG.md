@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.4
+
+- The version comes from the build: the tag for release builds and
+  `go install`, the git commit for a build from a checkout. No version
+  number is written in the code any more.
+- v0.10.3 was tagged on the commit before its changes were merged, so its
+  release still shows 0.10.0 and the old holdout key. 0.10.4 carries
+  everything listed under 0.10.3.
+
 ## 0.10.3
 
 - Release builds take their version from the tag, so binaries and the
