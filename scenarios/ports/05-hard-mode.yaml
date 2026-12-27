@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: ports/hard-mode
+track: ports
+title: Common, high and silent ports across a mixed network.
+description: >
+  Services on standard and high ports, silent listeners, a host with
+  every port closed and an empty address, all at once.
+seed: 9105
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: edge, ip: 10.77.0.20, role: ports, ports: ["443 https", "8443 https", "49152 tcp"]}
+    - {name: data, ip: 10.77.0.21, role: ports, ports: ["5432 tcp", "6379 redis", "9042 tcp", "33060 tcp"]}
+    - {name: ops, ip: 10.77.0.22, role: ports, ports: ["22 ssh", "3000 http", "9090 http", "60000 tcp"]}
+    - {name: locked, ip: 10.77.0.23, role: ports}
+    - {name: gone, ip: 10.77.0.24, role: dead}
+input:
+  domain: shop.test
+selftest:
+  - {via: data, port: 6379, send: PING, contains: PONG}
+  - {via: ops, port: 60000}

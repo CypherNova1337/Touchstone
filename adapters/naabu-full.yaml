@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: naabu-full
+version: v2.7.0
+homepage: https://github.com/projectdiscovery/naabu
+tracks: [ports]
+image: projectdiscovery/naabu:v2.7.0@sha256:67c120a669954b768354197fc04328e08027898dc821bc8f276b3e26cd21f6aa
+notes: Every port (-p -), as a connect scan.
+run: naabu -list {candidates} -p - -s c -silent -o {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 15m

@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: services/odd-ports
+track: services
+title: Services where nobody expects them.
+description: >
+  SSH on 443, HTTP on 22, Redis on 8080, MySQL on 5432, SMTP on 2525 and
+  FTP on 8021. Naming a service from its port number gets every one of
+  them wrong; only talking to it gets them right.
+seed: 9202
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: odd, ip: 10.77.0.20, role: ports, ports: ["443 ssh", "22 http", "8080 redis", "5432 mysql", "2525 smtp", "8021 ftp"]}
+input:
+  domain: shop.test
+selftest:
+  - {via: odd, port: 443, contains: SSH-2.0}
+  - {via: odd, port: 8080, send: PING, contains: PONG}

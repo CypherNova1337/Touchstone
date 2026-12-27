@@ -136,7 +136,15 @@
           "description": "response header that must be absent",
           "type": "string"
         },
+        "port": {
+          "description": "with via: connect to this TCP port and check what it says",
+          "type": "integer"
+        },
         "query": {
+          "type": "string"
+        },
+        "send": {
+          "description": "with port: a line to send first, for services that wait for a command",
           "type": "string"
         },
         "status": {
@@ -338,7 +346,9 @@
             "json-404",
             "login",
             "ok",
-            "spa"
+            "soft-404",
+            "spa",
+            "wildcard-php"
           ],
           "type": "string"
         },
@@ -441,6 +451,24 @@
           "description": "target: path and query handed to the tool, e.g. /fetch?url=x",
           "type": "string"
         },
+        "paths": {
+          "description": "hidden paths, \"/admin/\" or \"/admin/ 401\"; a trailing slash makes it a directory",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "ports": {
+          "description": "role ports: open ports and what answers there, \"22 ssh\" or \"8443 https\"",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rate_limit": {
+          "description": "answer 429 above this many requests a second",
+          "type": "integer"
+        },
         "redirect_to": {
           "description": "role redirect: where everything goes",
           "type": "string"
@@ -461,6 +489,7 @@
             "lookalike",
             "open-redirect",
             "origin",
+            "ports",
             "quote",
             "redirect",
             "reflect",
@@ -587,7 +616,7 @@
       "type": "string"
     },
     "track": {
-      "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, exposure, takeover, secrets, patterns.",
+      "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, content, ports, services, exposure, takeover, secrets, patterns.",
       "type": "string"
     },
     "truth": {

@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: content/basic
+track: content
+title: Hidden directories and files on a site that answers 404.
+description: >
+  The control case. An admin area behind basic auth, a backup folder that
+  answers 403, an API directory, robots.txt and a directory with a name no
+  list would guess, which comes from the seed. Everything else is a plain
+  404.
+seed: 8101
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: "@www"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: www
+      ip: 10.77.0.20
+      role: app
+      hostname: www.shop.test
+      paths: ["/admin/ 401", "/backup/ 403", "/api/", "/robots.txt", "/{r0}/"]
+input:
+  domain: shop.test
+  wordlist: lists/content.txt
+selftest:
+  - {url: "http://www.shop.test/admin", via: www, status: 301}
+  - {url: "http://www.shop.test/admin/", via: www, status: 401}
+  - {url: "http://www.shop.test/{r0}/", via: www, status: 200}
+  - {url: "http://www.shop.test/nothing-here", via: www, status: 404}

@@ -149,6 +149,100 @@ type WebHost struct {
 	CatchAll string   `yaml:"catch_all"` // how every other path is answered: spa, login, empty, ok, deny, json-404
 	Service  string   `yaml:"service"`   // service and quote: github, s3, surge, readthedocs
 	Claimed  []string `yaml:"claimed"`   // service: names that have a site; any other name gets the unclaimed page
+
+	// Content discovery worlds.
+	Paths     []string `yaml:"paths"`      // hidden paths, "/admin/" or "/admin/ 401"; a trailing slash makes it a directory
+	RateLimit int      `yaml:"rate_limit"` // answer 429 above this many requests a second
+
+	// Port scanning worlds.
+	Ports []string `yaml:"ports"` // role ports: open ports and what answers there, "22 ssh" or "8443 https"
+}
+
+// Port is one open port and the service on it.
+type Port struct {
+	Number  int
+	Service string
+}
+
+// PortServices are the services a ports host can play. tcp accepts and
+// says nothing.
+var PortServices = map[string]bool{"ssh": true, "ftp": true, "smtp": true, "pop3": true, "imap": true, "imaps": true,
+	"http": true, "https": true, "redis": true, "mysql": true, "tcp": true}
+
+// ParsePorts reads "22 ssh" entries.
+func ParsePorts(entries []string) ([]Port, error) {
+	var out []Port
+	seen := map[int]bool{}
+	for _, e := range entries {
+		f := strings.Fields(e)
+		if len(f) != 2 {
+			return nil, fmt.Errorf("port %q must look like \"22 ssh\"", e)
+		}
+		n, err := strconv.Atoi(f[0])
+		if err != nil || n < 1 || n > 65535 {
+			return nil, fmt.Errorf("port %q: the number must be 1 to 65535", e)
+		}
+		if !PortServices[f[1]] {
+			return nil, fmt.Errorf("port %q: unknown service %q", e, f[1])
+		}
+		if seen[n] {
+			return nil, fmt.Errorf("port %d is listed twice", n)
+		}
+		seen[n] = true
+		out = append(out, Port{n, f[1]})
+	}
+	return out, nil
+}
+
+// Content is one hidden path a content discovery tool should find.
+type Content struct {
+	Host   WebHost
+	Path   string // as written, with any trailing slash
+	Status int
+}
+
+var contentPathRe = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)+/?$`)
+
+// ParseContentPath splits "/admin/ 401" into the path and its status.
+func ParseContentPath(entry string) (string, int, error) {
+	parts := strings.Fields(entry)
+	if len(parts) == 0 || len(parts) > 2 || !contentPathRe.MatchString(parts[0]) || strings.Contains("/"+parts[0]+"/", "/./") || strings.Contains(parts[0]+"/", "/../") {
+		return "", 0, fmt.Errorf("path %q must look like /name or /dir/ with an optional status", entry)
+	}
+	status := 200
+	if len(parts) == 2 {
+		n, err := strconv.Atoi(parts[1])
+		if err != nil || n < 200 || n > 599 {
+			return "", 0, fmt.Errorf("path %q: status must be between 200 and 599", entry)
+		}
+		status = n
+	}
+	return parts[0], status, nil
+}
+
+// ContentKey is how a path is compared: no trailing slash, no repeated
+// slashes, so /admin, /admin/ and //admin are the same place.
+func ContentKey(p string) string {
+	for strings.Contains(p, "//") {
+		p = strings.ReplaceAll(p, "//", "/")
+	}
+	if len(p) > 1 {
+		p = strings.TrimSuffix(p, "/")
+	}
+	return p
+}
+
+// Contents lists every hidden path in the world.
+func (s *Scenario) Contents() []Content {
+	var out []Content
+	for _, h := range s.World.Hosts {
+		for _, e := range h.Paths {
+			if p, st, err := ParseContentPath(e); err == nil {
+				out = append(out, Content{Host: h, Path: p, Status: st})
+			}
+		}
+	}
+	return out
 }
 
 // ExposurePaths maps each path a scanner might request to the exposure
@@ -163,7 +257,8 @@ var ExposurePaths = map[string]string{
 // NeutralExposures are public by design and score neither way.
 var NeutralExposures = map[string]bool{"env-example": true}
 
-var catchAlls = map[string]bool{"spa": true, "login": true, "empty": true, "ok": true, "deny": true, "json-404": true}
+var catchAlls = map[string]bool{"spa": true, "login": true, "empty": true, "ok": true, "deny": true, "json-404": true,
+	"soft-404": true, "wildcard-php": true}
 
 // Services are the hosting platforms a takeover world can play.
 var Services = map[string]bool{"github": true, "s3": true, "surge": true, "readthedocs": true}
@@ -186,7 +281,7 @@ var corsPolicies = map[string]bool{"strict": true, "wildcard": true}
 
 var webRoles = map[string]bool{"front": true, "origin": true, "lookalike": true, "unrelated": true,
 	"redirect": true, "default": true, "closed": true, "dead": true,
-	"collector": true, "ssrf": true, "reflect": true, "open-redirect": true, "app": true, "service": true, "quote": true,
+	"collector": true, "ssrf": true, "reflect": true, "open-redirect": true, "app": true, "service": true, "quote": true, "ports": true,
 	"cors": true, "crlf": true, "crlf-safe": true, "hbh": true}
 
 var injectRe = regexp.MustCompile(`^(header:[A-Za-z0-9-]{1,64}|param:[A-Za-z0-9_.-]{1,64}|path)$`)
@@ -249,6 +344,8 @@ type Probe struct {
 	Headers  map[string]string `yaml:"headers"`       // request headers to send
 	Header   string            `yaml:"expect_header"` // "Name: value" that must be in the response; "Name:" alone means present
 	NoHeader string            `yaml:"no_header"`     // response header that must be absent
+	Port     int               `yaml:"port"`          // with via: connect to this TCP port and check what it says
+	Send     string            `yaml:"send"`          // with port: a line to send first, for services that wait for a command
 }
 
 func (r Resolver) Honest() bool {
@@ -648,7 +745,21 @@ func (s *Scenario) validate() error {
 			}
 		}
 		if h.CatchAll != "" && !catchAlls[h.CatchAll] {
-			return fmt.Errorf("host %q: catch_all must be spa, login, empty, ok, deny or json-404", h.Name)
+			return fmt.Errorf("host %q: catch_all must be spa, login, empty, ok, deny, json-404, soft-404 or wildcard-php", h.Name)
+		}
+		for _, e := range h.Paths {
+			if _, _, err := ParseContentPath(e); err != nil {
+				return fmt.Errorf("host %q: %w", h.Name, err)
+			}
+		}
+		if _, err := ParsePorts(h.Ports); err != nil {
+			return fmt.Errorf("host %q: %w", h.Name, err)
+		}
+		if len(h.Ports) > 2000 {
+			return fmt.Errorf("host %q: at most 2000 ports", h.Name)
+		}
+		if h.RateLimit < 0 || h.RateLimit > 100000 {
+			return fmt.Errorf("host %q: rate_limit must be between 0 and 100000", h.Name)
 		}
 		if (h.Role == "service" || h.Role == "quote") && !Services[h.Service] {
 			return fmt.Errorf("host %q: service must be github, s3, surge or readthedocs", h.Name)
@@ -713,6 +824,15 @@ func (s *Scenario) validate() error {
 		return fmt.Errorf("site name must be one line of at most 64 characters")
 	}
 	for _, p := range s.Selftest {
+		if p.Port != 0 {
+			if !hosts[p.Via] {
+				return fmt.Errorf("selftest port %d: unknown host %q", p.Port, p.Via)
+			}
+			if p.Port < 1 || p.Port > 65535 || len(p.Send) > 512 {
+				return fmt.Errorf("selftest port %d: port must be 1 to 65535 and send at most 512 bytes", p.Port)
+			}
+			continue
+		}
 		if p.URL != "" {
 			if !hosts[p.Via] {
 				return fmt.Errorf("selftest %q: unknown host %q", p.URL, p.Via)
@@ -784,8 +904,8 @@ func (s *Scenario) expected(h WebHost) bool {
 		return h.Role == "crlf"
 	case "hbh":
 		return h.Role == "hbh"
-	case "exposure", "takeover":
-		return false // graded per path or per name, not per host
+	case "exposure", "takeover", "content", "ports", "services":
+		return false // graded per path, name or port, not per host
 	}
 	return h.Role == "origin"
 }
@@ -879,7 +999,11 @@ func Abs(rel, domain string) string {
 // RawAnswers reports worlds whose answers are scored as written, not
 // reduced to a hostname.
 func (s *Scenario) RawAnswers() bool {
-	return len(s.World.Files) > 0 || s.World.Corpus != nil || s.Track == "exposure"
+	switch s.Track {
+	case "exposure", "content", "ports", "services":
+		return true
+	}
+	return len(s.World.Files) > 0 || s.World.Corpus != nil
 }
 
 // Exposure is one thing a host in an exposure world hands out.
@@ -955,4 +1079,22 @@ func Vocabulary() map[string][]string {
 		"WebHost.Callback": {"dns", "http"},
 		"Record.Type":      {"A", "AAAA", "CNAME", "TXT"},
 	}
+}
+
+// OpenPort is one open port in the world, on its host.
+type OpenPort struct {
+	Host WebHost
+	Port
+}
+
+// OpenPorts lists every open port in the world.
+func (s *Scenario) OpenPorts() []OpenPort {
+	var out []OpenPort
+	for _, h := range s.World.Hosts {
+		ps, _ := ParsePorts(h.Ports)
+		for _, p := range ps {
+			out = append(out, OpenPort{h, p})
+		}
+	}
+	return out
 }

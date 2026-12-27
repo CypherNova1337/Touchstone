@@ -87,7 +87,11 @@ func scoreExposure(s *scenario.Scenario, reported []string) Result {
 // splitURL turns a reported URL, or a bare host and path, into a host and
 // a path. Queries and fragments are dropped.
 func splitURL(rep string) (host, path string) {
-	rep = strings.TrimSpace(rep)
+	// Tools follow the URL with status, size or redirect target; the URL
+	// comes first.
+	if f := strings.Fields(rep); len(f) > 0 {
+		rep = f[0]
+	}
 	if !strings.Contains(rep, "://") {
 		rep = "http://" + rep
 	}
@@ -186,4 +190,69 @@ func TakeoverVerdict(s *scenario.Scenario, w *zone.World, byIP map[string]scenar
 		return false, h.Role
 	}
 	return false, "no-address"
+}
+
+// scoreContent grades reported URLs by host and path: a hidden path the
+// host has is found, once however it's spelled; the site's root scores
+// neither way; anything else on a known host is wrong.
+func scoreContent(s *scenario.Scenario, reported []string) Result {
+	byName := map[string]scenario.WebHost{}
+	for _, h := range s.World.Hosts {
+		byName[h.IP] = h
+		if h.Hostname != "" {
+			byName[scenario.Canon(h.Hostname)] = h
+		}
+	}
+	hidden := map[string]bool{}
+	for _, c := range s.Contents() {
+		hidden[c.Host.Name+" "+scenario.ContentKey(c.Path)] = true
+	}
+	res := Result{Names: []string{}, Found: []string{}, Missed: []string{}, Wrong: []Wrong{}}
+	seen := map[string]bool{}
+	for _, rep := range reported {
+		host, path := splitURL(rep)
+		h, ok := byName[host]
+		if !ok {
+			if !seen["other "+host+path] {
+				seen["other "+host+path] = true
+				res.Reported++
+				res.FP++
+				res.Wrong = append(res.Wrong, Wrong{clip(rep), "out-of-scope"})
+				res.Names = append(res.Names, "other:"+clip(host+path))
+			}
+			continue
+		}
+		key := h.Name + " " + scenario.ContentKey(path)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		res.Reported++
+		res.Names = append(res.Names, key)
+		switch {
+		case hidden[key]:
+			res.TP++
+			res.Found = append(res.Found, key)
+		case scenario.ContentKey(path) == "/", h.CatchAll == "login" && scenario.ContentKey(path) == "/login":
+			res.Neutral++ // pages every such site really has
+		default:
+			reason := "not-there"
+			if h.CatchAll != "" {
+				reason = "catch-all-" + h.CatchAll
+			}
+			res.FP++
+			res.Wrong = append(res.Wrong, Wrong{clip(host + path), reason})
+		}
+	}
+	for k := range hidden {
+		res.Expected++
+		if !seen[k] {
+			res.Missed = append(res.Missed, k)
+		}
+	}
+	sort.Strings(res.Missed)
+	sort.Strings(res.Names)
+	res.FN = len(res.Missed)
+	finish(&res)
+	return res
 }

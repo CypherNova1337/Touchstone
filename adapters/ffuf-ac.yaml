@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: ffuf-ac
+version: v2.3.0
+homepage: https://github.com/ffuf/ffuf
+tracks: [content]
+notes: Default matchers with -ac, which calibrates filters on random paths first.
+run: >
+  for u in $(cat {targets}); do ffuf -u "$u"FUZZ -w {wordlist} -ac -s -noninteractive 2>/dev/null
+  | while read -r w; do echo "$u$w"; done; done > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 6m

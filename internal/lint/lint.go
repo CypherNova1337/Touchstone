@@ -156,6 +156,10 @@ func answers(s *scenario.Scenario) int {
 			}
 		}
 		return n
+	case s.Track == "content":
+		return len(s.Contents())
+	case s.Track == "ports" || s.Track == "services":
+		return len(s.OpenPorts())
 	case s.Track == "exposure":
 		n := 0
 		for _, e := range s.Exposures() {

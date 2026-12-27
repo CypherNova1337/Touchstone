@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: services/hard-mode
+track: services
+title: Odd ports, TLS and silent listeners on three hosts.
+description: >
+  Every trick at once: services on each other's ports, TLS where plain
+  text is expected and the other way round, and ports that accept and say
+  nothing, which score neither way.
+seed: 9204
+world:
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: 192.0.2.10}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: a, ip: 10.77.0.20, role: ports, ports: ["22 http", "80 ssh", "8443 https", "9999 tcp"]}
+    - {name: b, ip: 10.77.0.21, role: ports, ports: ["443 http", "6380 redis", "3307 mysql"]}
+    - {name: c, ip: 10.77.0.22, role: ports, ports: ["25 smtp", "1025 smtp", "995 tcp", "5000 https"]}
+input:
+  domain: shop.test
+selftest:
+  - {via: a, port: 80, contains: SSH-2.0}
+  - {via: c, port: 1025, contains: ESMTP}

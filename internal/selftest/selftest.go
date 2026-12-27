@@ -63,7 +63,9 @@ func Run(s *scenario.Scenario, addrOf func(name string, port int) string) ([]Res
 		}
 		var res Result
 		for i := 0; i < tries; i++ {
-			if p.URL != "" {
+			if p.Port != 0 {
+				res = probeTCP(p, addrOf)
+			} else if p.URL != "" {
 				res = probeHTTP(p, addrOf)
 			} else {
 				res = probe(p, addrOf(p.Via, 53))
@@ -270,4 +272,25 @@ func checkCorpus(s *scenario.Scenario) ([]Result, bool) {
 		out = append(out, Result{Probe: scenario.Probe{Query: fmt.Sprintf("%d cases", len(cases))}, Got: "consistent", OK: true})
 	}
 	return out, all
+}
+
+// probeTCP connects to a port, sends p.Send if set, and checks what comes
+// back contains p.Contains. With no Contains, connecting is enough.
+func probeTCP(p scenario.Probe, addrOf func(string, int) string) Result {
+	c, err := net.DialTimeout("tcp", addrOf(p.Via, p.Port), 3*time.Second)
+	if err != nil {
+		return Result{Probe: p, Got: "closed"}
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(3 * time.Second))
+	if p.Send != "" {
+		fmt.Fprintf(c, "%s\r\n", p.Send)
+	}
+	buf := make([]byte, 2048)
+	n, _ := io.ReadAtLeast(c, buf, 1)
+	got := string(buf[:n])
+	if p.Contains != "" && !strings.Contains(got, p.Contains) {
+		return Result{Probe: p, Got: strings.TrimSpace(got)}
+	}
+	return Result{Probe: p, Got: "open", OK: true}
 }

@@ -88,6 +88,12 @@ func Score(s *scenario.Scenario, w *zone.World, reported []string) Result {
 	switch s.Track {
 	case "exposure":
 		return scoreExposure(s, reported)
+	case "content":
+		return scoreContent(s, reported)
+	case "ports":
+		return scorePorts(s, reported, false)
+	case "services":
+		return scorePorts(s, reported, true)
 	case "takeover":
 		return scoreTakeover(s, w, reported)
 	}

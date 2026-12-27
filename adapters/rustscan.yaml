@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: rustscan
+version: 2.3.0
+homepage: https://github.com/RustScan/RustScan
+tracks: [ports]
+image: rustscan/rustscan:2.3.0@sha256:40b3f4e24ef6d455d720e008d86b1c35ce29066fb3ed05610b5694799006a0ec
+notes: Defaults (every port), greppable output, no nmap follow-up.
+run: >
+  rustscan -a "$(paste -sd, {candidates})" -g 2>/dev/null
+  | sed -n 's/^\([0-9.]*\) -> \[\(.*\)\]$/\1 \2/p'
+  | while read -r ip ports; do for p in $(echo "$ports" | tr , ' '); do echo "$ip:$p"; done; done > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 8m

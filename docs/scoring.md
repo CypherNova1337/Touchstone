@@ -132,6 +132,23 @@ when it lands on a hosting platform that hasn't claimed it, and wrong
 otherwise: `claimed`, `quote`, `catch-all-json-404`, the host's role, or
 `out-of-scope` for names that weren't targets.
 
+## Content discovery worlds
+
+Reported URLs are reduced to a host and a path; `/admin`, `/admin/` and
+`//admin` are the same place, and only the first field of a line counts,
+so `/admin [Size: 42]` works. A hidden path is found once; the site root
+scores neither way; anything else is wrong, named after the host's
+catch-all or `not-there`.
+
+## Port and service worlds
+
+Answers are `host:port`, `host port` or `host:port/tcp`, by address or
+hostname. In `ports` worlds an open port is found and a closed one is
+wrong (`closed`). In `services` worlds the service name has to match
+too, after mapping what scanners call things (`ssl|http` is `https`); a
+wrong name is wrong as `is-<service>`, and ports that only accept and say
+nothing score neither way.
+
 ## Metrics
 
 | Metric | Definition |

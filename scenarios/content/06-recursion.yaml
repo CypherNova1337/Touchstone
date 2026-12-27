@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: content/recursion
+track: content
+title: Content two and three directories deep.
+description: >
+  The interesting paths sit inside directories: an exports folder in the
+  admin area, a seeded folder in the API, and a file inside that. Finding
+  them takes recursion into what the first pass found.
+seed: 8106
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: "@www"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: www
+      ip: 10.77.0.20
+      role: app
+      hostname: www.shop.test
+      paths: ["/admin/", "/admin/export/", "/admin/export/{r0}", "/api/", "/api/v2/", "/api/v2/{r1}/", "/api/v2/{r1}/config"]
+input:
+  domain: shop.test
+  wordlist: lists/content.txt
+selftest:
+  - {url: "http://www.shop.test/api/v2/{r1}/config", via: www, status: 200}
+  - {url: "http://www.shop.test/admin/export", via: www, status: 301}

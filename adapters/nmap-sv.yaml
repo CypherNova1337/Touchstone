@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: nmap-sv
+version: "7.95"
+homepage: https://nmap.org
+tracks: [services]
+image: instrumentisto/nmap:7.95@sha256:3cca6ece8de5a571c956022ec6c2cf343da8c4416fa36e1891e8c33623cfc845
+notes: Service detection (-sV) on every TCP port, connect scan, run unprivileged.
+run: >
+  nmap -sT -sV -p- -iL {candidates} -oG {out}/nmap.gnmap >/dev/null;
+  awk -F'\t' '/Ports:/{split($1,h," "); ip=h[2]; sub(/^Ports: /,"",$2); n=split($2,ps,", "); for(i=1;i<=n;i++){split(ps[i],f,"/"); if(f[2]=="open") print ip":"f[1], f[5]}}' {out}/nmap.gnmap > {out}/found.txt
+output: {file: found.txt, format: lines}
+timeout: 15m

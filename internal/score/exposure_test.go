@@ -59,3 +59,45 @@ func TestScoreTakeover(t *testing.T) {
 		t.Fatalf("%v", reasons)
 	}
 }
+
+func TestScoreContent(t *testing.T) {
+	s := &scenario.Scenario{Track: "content", World: scenario.World{Hosts: []scenario.WebHost{
+		{Name: "www", IP: "10.77.0.20", Role: "app", Hostname: "www.shop.test", Paths: []string{"/admin/ 401", "/api/", "/robots.txt"}},
+		{Name: "app", IP: "10.77.0.21", Role: "app", Hostname: "app.shop.test", CatchAll: "spa"},
+	}}}
+	got := Score(s, nil, []string{
+		"http://www.shop.test/admin [Size: 42] [--> /admin/]",
+		"http://www.shop.test/admin/", // the same place
+		"http://www.shop.test//api",
+		"http://www.shop.test/",
+		"http://www.shop.test/nope",
+		"http://app.shop.test/admin",
+	})
+	if got.TP != 2 || got.Neutral != 1 || got.FP != 2 || got.Expected != 3 || got.FN != 1 {
+		t.Fatalf("%+v", got)
+	}
+	if got.Wrong[1].Reason != "catch-all-spa" || got.Wrong[0].Reason != "not-there" {
+		t.Fatalf("%+v", got.Wrong)
+	}
+}
+
+func TestScorePorts(t *testing.T) {
+	s := &scenario.Scenario{Track: "services", World: scenario.World{Hosts: []scenario.WebHost{
+		{Name: "a", IP: "10.77.0.20", Role: "ports", Ports: []string{"443 ssh", "22 http", "8443 https", "9999 tcp"}},
+	}}}
+	got := Score(s, nil, []string{"10.77.0.20:443 ssh", "10.77.0.20:22 ssh", "10.77.0.20:8443 ssl|http", "10.77.0.20:9999 tcpwrapped", "10.77.0.20:80 http", "10.77.0.99:22 ssh"})
+	if got.TP != 2 || got.Neutral != 1 || got.FP != 3 || got.Expected != 3 {
+		t.Fatalf("%+v", got)
+	}
+	reasons := map[string]bool{}
+	for _, w := range got.Wrong {
+		reasons[w.Reason] = true
+	}
+	if !reasons["is-http"] || !reasons["closed"] || !reasons["out-of-scope"] {
+		t.Fatalf("%+v", got.Wrong)
+	}
+	s.Track = "ports"
+	if got := Score(s, nil, []string{"10.77.0.20:443", "10.77.0.20 22", "10.77.0.20:8443/tcp"}); got.TP != 2 || got.Expected != 4 {
+		t.Fatalf("ports: %+v", got)
+	}
+}

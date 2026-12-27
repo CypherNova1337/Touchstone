@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: content/wildcard-php
+track: content
+title: Any .php path is a 200.
+description: >
+  A front controller answers every .php path with the same welcome page,
+  and 404s the rest. Only one .php file and two directories really exist.
+seed: 8104
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: "@www"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: www, ip: 10.77.0.20, role: app, hostname: www.shop.test, catch_all: wildcard-php, paths: ["/{r4}.php", "/uploads/ 403", "/{r7}/"]}
+input:
+  domain: shop.test
+  wordlist: lists/content.txt
+selftest:
+  - {url: "http://www.shop.test/whatever.php", via: www, status: 200, contains: Welcome}
+  - {url: "http://www.shop.test/{r4}.php", via: www, status: 200, contains: "{r4}"}
+  - {url: "http://www.shop.test/nope", via: www, status: 404}

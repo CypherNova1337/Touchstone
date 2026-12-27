@@ -36,12 +36,14 @@ type Stats struct {
 }
 
 type Server struct {
-	trace  *trace.Log
-	cfg    scenario.WebHost
-	site   string
-	domain string
-	dyn    bool
-	delay  time.Duration
+	trace    *trace.Log
+	window   time.Time
+	inWindow int
+	cfg      scenario.WebHost
+	site     string
+	domain   string
+	dyn      bool
+	delay    time.Duration
 
 	mu    sync.Mutex
 	stats Stats
@@ -284,7 +286,15 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	if s.handleOAST(w, r) {
 		return
 	}
+	if r.Header.Get(selftest.ProbeHeader) == "" && s.limited() {
+		w.Header().Set("Retry-After", "1")
+		http.Error(w, "429 Too Many Requests", http.StatusTooManyRequests)
+		return
+	}
 	if len(s.cfg.Expose) > 0 && s.serveExposure(w, r) {
+		return
+	}
+	if len(s.cfg.Paths) > 0 && s.serveContent(w, r) {
 		return
 	}
 	if s.serveCatchAll(w, r) {

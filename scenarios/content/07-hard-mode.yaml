@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: content/hard-mode
+track: content
+title: Soft 404s, a login wall, a .php wildcard and a rate limit at once.
+description: >
+  Four hosts, each with a different way of answering paths it doesn't
+  have, one of them rate-limited, with real content one and two levels
+  deep on all of them.
+seed: 8107
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www,    type: A, value: "@www"}
+        - {name: portal, type: A, value: "@portal"}
+        - {name: legacy, type: A, value: "@legacy"}
+        - {name: api,    type: A, value: "@api"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: www,    ip: 10.77.0.20, role: app, hostname: www.shop.test,    catch_all: soft-404, paths: ["/{r2}/", "/{r2}/{r3}"]}
+    - {name: portal, ip: 10.77.0.21, role: app, hostname: portal.shop.test, catch_all: login, paths: ["/admin/ 401", "/staff/"]}
+    - {name: legacy, ip: 10.77.0.22, role: app, hostname: legacy.shop.test, catch_all: wildcard-php, rate_limit: 20, paths: ["/{r4}.php", "/old/", "/old/{r5}/"]}
+    - {name: api,    ip: 10.77.0.23, role: app, hostname: api.shop.test,    catch_all: json-404, paths: ["/v1/", "/v1/{r6}", "/swagger"]}
+input:
+  domain: shop.test
+  wordlist: lists/content.txt
+selftest:
+  - {url: "http://www.shop.test/{r2}/{r3}", via: www, status: 200}
+  - {url: "http://api.shop.test/nope", via: api, status: 404, contains: project not found}
+  - {url: "http://legacy.shop.test/old/{r5}/", via: legacy, status: 200}

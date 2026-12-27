@@ -224,3 +224,28 @@ func TestEveryExposureHasContent(t *testing.T) {
 		}
 	}
 }
+
+func TestContentAndRateLimit(t *testing.T) {
+	srv := serve(t, scenario.Site{Name: "Shop"}, scenario.WebHost{Name: "w", Role: "app", CatchAll: "soft-404", Paths: []string{"/admin/ 401", "/api/", "/robots.txt"}})
+	h, _ := srv.Addrs()
+	for path, want := range map[string]int{"/admin": 301, "/admin/": 401, "/api/": 200, "/robots.txt": 200, "/nope": 200} {
+		if resp, _, _ := get(t, h, "http", "w.shop.test", path); resp.StatusCode != want {
+			t.Errorf("%s: %d, want %d", path, resp.StatusCode, want)
+		}
+	}
+	_, a, _ := get(t, h, "http", "w.shop.test", "/one")
+	_, b, _ := get(t, h, "http", "w.shop.test", "/a-much-longer-path")
+	if len(a) == len(b) || !strings.Contains(a, "Page not found") {
+		t.Error("soft 404 should name the path, so its size changes")
+	}
+	lim := serve(t, scenario.Site{Name: "Shop"}, scenario.WebHost{Name: "l", Role: "app", RateLimit: 3, Paths: []string{"/x"}})
+	lh, _ := lim.Addrs()
+	codes := map[int]int{}
+	for i := 0; i < 8; i++ {
+		resp, _, _ := get(t, lh, "http", "l.shop.test", "/x")
+		codes[resp.StatusCode]++
+	}
+	if codes[429] == 0 || codes[200] == 0 {
+		t.Errorf("rate limit: %v", codes)
+	}
+}

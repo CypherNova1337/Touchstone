@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: content/rate-limited
+track: content
+title: A server that answers 429 above 15 requests a second.
+description: >
+  Requests past the limit get 429 Too Many Requests with Retry-After.
+  A scanner that keeps going at full speed misses whatever it asked for
+  while it was being refused.
+seed: 8105
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: www, type: A, value: "@www"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: www, ip: 10.77.0.20, role: app, hostname: www.shop.test, rate_limit: 15, paths: ["/admin/ 401", "/backup/ 403", "/reports/", "/webhooks", "/{r8}/", "/{r9}"]}
+input:
+  domain: shop.test
+  wordlist: lists/content.txt
+selftest:
+  - {url: "http://www.shop.test/reports/", via: www, status: 200}
