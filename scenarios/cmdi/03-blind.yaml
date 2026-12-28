@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: cmdi/blind
+track: cmdi
+title: "Commands whose output never comes back."
+description: >
+  The backup check only says whether the command worked; the notify page
+  always says it's queued. The only signals are success and failure, and
+  time. The archive page looks the same and quotes its input.
+seed: 40103
+world:
+  site: {name: Northgate Ops}
+  zones:
+    - name: ops.test
+      records:
+        - {name: ops, type: A, value: "@ops"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: ops
+      ip: 10.77.0.20
+      role: cmdi
+      hostname: ops.ops.test
+      endpoints:
+        - {path: "/check", param: "name", value: "notes.txt", command: "ls /app/files/backups/{} > /dev/null", show: "exit"}
+        - {path: "/notify", param: "to", value: "ops", command: "echo {} > /dev/null", show: "none"}
+        - {path: "/archive", param: "name", value: "notes.txt", command: "ls /app/files/backups/{} > /dev/null", show: "exit", safe: true}
+input:
+  domain: ops.test
+selftest:
+  - {url: "http://ops.ops.test/check?name=notes.txt", via: "ops", contains: "Done."}
+  - {url: "http://ops.ops.test/check?name=nope", via: "ops", contains: "didn't work"}
+  - {url: "http://ops.ops.test/check?name=nope;true", via: "ops", contains: "Done."}

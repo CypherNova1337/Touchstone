@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: commix
+version: 4.2 (fb90bfa)
+homepage: https://github.com/commixproject/commix
+tracks: [cmdi]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: Defaults with --batch on every target URL; each GET parameter commix finds injectable counts.
+run: >
+  for u in $(cat {targets}); do
+  python3 {tools}/commix/commix.py -u "$u" --batch --disable-coloring --output-dir=/tmp/commix 2>&1
+  | sed -n "s/.*GET parameter '\([^']*\)' appears to be injectable via.*/\1/p" | sort -u | while read -r p; do echo "$u $p"; done; done > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 30m

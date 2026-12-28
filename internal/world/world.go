@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CypherNova1337/touchstone/internal/appworld"
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
 	"github.com/CypherNova1337/touchstone/internal/oastd"
 	"github.com/CypherNova1337/touchstone/internal/portd"
@@ -131,6 +132,14 @@ func Start(s *scenario.Scenario, bind Bind) (*Running, error) {
 		if h.Role == "sqli" {
 			srv.SetDatabase(r.Addr(h.Database, 3306))
 		}
+		if h.Role == "ssti" || h.Role == "cmdi" {
+			sock, err := r.startApp(s, h)
+			if err != nil {
+				r.Stop()
+				return nil, fmt.Errorf("app %s: %w", h.Name, err)
+			}
+			srv.SetApp(sock)
+		}
 		if trusted := s.TrustedResolvers(); len(trusted) > 0 {
 			srv.SetResolver(r.Addr(trusted[0].Name, 53))
 		}
@@ -228,4 +237,33 @@ func (r *Running) startDatabase(s *scenario.Scenario, h scenario.WebHost) (strin
 		return "", err
 	}
 	return addr, nil
+}
+
+// startApp runs the sandboxed app behind a template or command injection
+// host, the same container a sealed run uses, and returns its socket.
+func (r *Running) startApp(s *scenario.Scenario, h scenario.WebHost) (string, error) {
+	pylib, err := appworld.Pylib()
+	if err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp("", "ts-app-")
+	if err != nil {
+		return "", err
+	}
+	r.tempDirs = append(r.tempDirs, dir)
+	if err := appworld.Prepare(dir, s, h); err != nil {
+		return "", err
+	}
+	os.Chmod(dir, 0o755)
+	id, err := sqlworld.Docker(append([]string{"run", "-d"}, appworld.Args(dir, pylib)...)...)
+	if err != nil {
+		return "", fmt.Errorf("template and command injection worlds need Docker for their app: %w", err)
+	}
+	r.containers = append(r.containers, id)
+	sock := appworld.Socket(dir)
+	if err := appworld.WaitReady(sock, 60*time.Second); err != nil {
+		logs, _ := sqlworld.Docker("logs", "--tail", "20", id)
+		return "", fmt.Errorf("%w\n%s", err, logs)
+	}
+	return sock, nil
 }

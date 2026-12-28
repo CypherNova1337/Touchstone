@@ -20,6 +20,7 @@ go install github.com/dwisiswant0/crlfuzz/cmd/crlfuzz@v1.4.1
 go install github.com/zricethezav/gitleaks/v8@v8.30.1
 go install github.com/ffuf/ffuf/v2@v2.3.0
 go install github.com/OJ/gobuster/v3@v3.8.2
+go install github.com/Emoe/kxss@acb2dc76e84077d2e529f6c488269c32c5e2b07a
 
 if [ ! -x "$BIN/massdns" ]; then
   tmp=$(mktemp -d)
@@ -61,13 +62,16 @@ fetch() {
 fetch https://github.com/CypherNova1337/Personal_Scipts 72454a165ea5abdace035b7b435d293f0a263891 "$BIN/personal_scipts"
 fetch https://github.com/s0md3v/Corsy 2985ae24da524ba6905d36bfbadca7fe71a9f199 "$BIN/corsy"
 fetch https://github.com/sqlmapproject/sqlmap 6faa9bb929347189a62c046d7d02349140e9933d "$BIN/sqlmap"
-fetch https://github.com/CypherNova1337/SmartSQL 9c42f5fb850e1e77190fd03bb629a6bcb0574587 "$BIN/smartsql"
+fetch https://github.com/CypherNova1337/SmartSQL 94da0138b47dd3f0bc33ad13f462f438edaed765 "$BIN/smartsql"
 fetch https://github.com/r0oth3x49/ghauri 18e367781caca5f9783a242f34aa90164edc902a "$BIN/ghauri"
+fetch https://github.com/vladko312/SSTImap 1c27fdb4a4cc7d55b66fc0e16937ee7de7047490 "$BIN/sstimap"
+fetch https://github.com/commixproject/commix fb90bfa44c64bd8ccf3bcb5262b15e68a8ff1422 "$BIN/commix"
 fetch https://github.com/CypherNova1337/GF_Patterns 77813fcf61fda6ac0ddf7c5ec72a1955152bbb02 "$BIN/gf-cyphernova"
 fetch https://github.com/1ndianl33t/Gf-Patterns f686f06ae647726578920084c894100d702496cc "$BIN/gf-1ndianl33t"
 fetch https://github.com/tomnomnom/gf dcd4c361f9f5ba302294ed38b8ce278e8ba69006 "$BIN/gf-src"
 fetch https://github.com/projectdiscovery/nuclei-templates e7a2f7f0267cc447568b0463bf398a85685e6793 "$BIN/nuclei-templates"
 cp scripts/gfgrep.py "$BIN/gfgrep.py"
+cp scripts/jsonfields.py "$BIN/jsonfields.py"
 
 # feroxbuster is a Rust tool; its release binary is checked against a pinned hash.
 if [ ! -e "$BIN/feroxbuster" ]; then
@@ -76,6 +80,16 @@ if [ ! -e "$BIN/feroxbuster" ]; then
   echo "7985c00e6803b0f25d5e9139f7472279f3f4d891429627a5cedc629e53992d80  $tmp/f.tgz" | sha256sum -c --quiet -
   tar -xzf "$tmp/f.tgz" -C "$tmp"
   mv "$tmp/feroxbuster" "$BIN/feroxbuster"
+  rm -rf "$tmp"
+fi
+
+# dalfox 3 is a Rust tool too; the static build, checked the same way.
+if [ ! -e "$BIN/dalfox" ]; then
+  tmp=$(mktemp -d)
+  curl -fsSL -o "$tmp/d.tgz" https://github.com/hahwul/dalfox/releases/download/v3.4.0/dalfox-v3.4.0-linux-x86_64-musl.tar.gz
+  echo "3b35b56bb74d4df2fcd40004f3d3997da0fdd1047ec12befa3afc411ff7a35d2  $tmp/d.tgz" | sha256sum -c --quiet -
+  tar -xzf "$tmp/d.tgz" -C "$tmp"
+  mv "$tmp/dalfox-v3.4.0-linux-x86_64-musl/dalfox" "$BIN/dalfox"
   rm -rf "$tmp"
 fi
 

@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: xss/basic
+track: xss
+title: "A search page that prints what you searched for."
+description: >
+  The control case. The search page puts the query straight into the page.
+  Next to it, the same page with the query HTML-escaped, and an API that
+  returns it inside JSON, which a browser won't run.
+seed: 20101
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: xss
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/search", param: "q", value: "boots", context: "html"}
+        - {path: "/results", param: "q", value: "boots", context: "html", escape: "html"}
+        - {path: "/api/search", param: "q", value: "boots", context: "html", type: "json"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/search?q=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E", via: "shop", contains: "<img src=x onerror=alert(1)>"}
+  - {url: "http://shop.shop.test/results?q=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E", via: "shop", missing: "<img"}

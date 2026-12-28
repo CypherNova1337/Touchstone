@@ -118,11 +118,12 @@ func TestScoreSQLi(t *testing.T) {
 		"http://shop.shop.test/safe?id=4",
 		"http://shop.shop.test/name?n=x n",
 		"http://shop.shop.test/nowhere?x=1 x",
+		"http://shop.shop.test/item?id=3&page=1",
 	})
-	if got.TP != 1 || got.FP != 4 || got.Expected != 2 || got.FN != 1 {
+	if got.TP != 1 || got.FP != 5 || got.Expected != 2 || got.FN != 1 {
 		t.Fatalf("%+v", got)
 	}
-	want := map[string]bool{"not-a-query-parameter": true, "parameterized": true, "rejects-quotes": true, "no-such-page": true}
+	want := map[string]bool{"parameter-not-named": true, "parameter-goes-nowhere": true, "parameterized": true, "rejects-quotes": true, "no-such-page": true}
 	for _, w := range got.Wrong {
 		delete(want, w.Reason)
 	}

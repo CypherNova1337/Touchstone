@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: sstimap
+version: 1.4 (1c27fdb)
+homepage: https://github.com/vladko312/SSTImap
+tracks: [ssti]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: Defaults on every target URL; each injection point SSTImap identifies counts.
+run: >
+  for u in $(cat {targets}); do
+  PYTHONPATH={tools}/pylib python3 {tools}/sstimap/sstimap.py -u "$u" --no-color 2>&1
+  | sed -n 's/^  Query parameter: \([^ ]*\)$/\1/p' | while read -r p; do echo "$u $p"; done; done > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 30m

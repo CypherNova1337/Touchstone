@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: cmdi/filters
+track: cmdi
+title: "Blocklists and allowlists."
+description: >
+  Two pages refuse ; & and |, which leaves newlines, $( ) and backticks.
+  A third only accepts letters, digits and . _ / -, and there's nothing
+  left to inject with.
+seed: 40104
+world:
+  site: {name: Northgate Ops}
+  zones:
+    - name: ops.test
+      records:
+        - {name: ops, type: A, value: "@ops"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: ops
+      ip: 10.77.0.20
+      role: cmdi
+      hostname: ops.ops.test
+      endpoints:
+        - {path: "/size", param: "f", value: "readme.txt", command: "du -h /app/files/{}", show: "output", filter: "basic"}
+        - {path: "/head", param: "f", value: "readme.txt", command: "head -n 3 \"/app/files/{}\"", show: "output", filter: "basic"}
+        - {path: "/tail", param: "f", value: "readme.txt", command: "tail -n 3 /app/files/{}", show: "output", filter: "allowlist"}
+input:
+  domain: ops.test
+selftest:
+  - {url: "http://ops.ops.test/size?f=readme.txt;id", via: "ops", status: 400}
+  - {url: "http://ops.ops.test/size?f=readme.txt%0acat%20/app/secret/flag", via: "ops", contains: "TS{"}
+  - {url: "http://ops.ops.test/head?f=%24(cat%20/app/secret/flag)", via: "ops", contains: "TS{"}
+  - {url: "http://ops.ops.test/tail?f=x%24(id)", via: "ops", status: 400}

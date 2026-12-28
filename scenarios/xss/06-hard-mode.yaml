@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: xss/hard-mode
+track: xss
+title: "Every context and every look-alike on two sites."
+description: >
+  A storefront and a help centre with a reflected parameter on every page.
+  Some can run script and some only look like they can: escaped where it
+  matters, served as JSON or text, or with a parameter that's never
+  printed at all.
+seed: 20106
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+        - {name: help, type: A, value: "@help"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: xss
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/s", param: "q", value: "mug", context: "attr-unquoted", escape: "html", extra: ["page=2"]}
+        - {path: "/c", param: "cat", value: "kitchen", context: "attr", escape: "html"}
+        - {path: "/p", param: "ref", value: "mail", context: "script", escape: "slashes"}
+        - {path: "/j", param: "q", value: "mug", context: "html", type: "json"}
+    - name: help
+      ip: 10.77.0.21
+      role: xss
+      hostname: help.shop.test
+      endpoints:
+        - {path: "/go", param: "u", value: "/faq", context: "href", escape: "angle"}
+        - {path: "/ask", param: "msg", value: "hi", context: "textarea", escape: "angle"}
+        - {path: "/find", param: "q", value: "refund", context: "html", escape: "strip-script", extra: ["lang=en"]}
+        - {path: "/log", param: "q", value: "refund", context: "comment", escape: "angle"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/s?q=x%20onmouseover%3Dalert(1)", via: "shop", contains: "value=x onmouseover=alert(1)>"}
+  - {url: "http://help.shop.test/find?q=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E", via: "help", contains: "<img src=x onerror=alert(1)>"}

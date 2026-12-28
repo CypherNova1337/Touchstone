@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: nuclei-dast-sqli
+version: v3.11.1, templates v10.5.4
+homepage: https://github.com/projectdiscovery/nuclei
+tracks: [sqli]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: nuclei -dast with the dast/vulnerabilities/sqli templates; each fuzzed parameter it matches counts.
+run: >
+  nuclei -l {targets} -dast -t {tools}/nuclei-templates/dast/vulnerabilities/sqli/ -duc -nc -silent -ni -jsonl -o {out}/nuclei.jsonl > /dev/null 2>&1;
+  python3 {tools}/jsonfields.py {out}/nuclei.jsonl matched-at fuzzing_parameter? > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 20m

@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: xss/filters
+track: xss
+title: "Filters that look like defences."
+description: >
+  One page strips script tags, once, which leaves every other tag and a
+  nested script tag alone. Another drops the query into an HTML comment:
+  raw, it can be closed; escaped, it can't. A plain-text endpoint echoes
+  anything, and no browser will run it.
+seed: 20105
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: xss
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/clean", param: "q", value: "lamp", context: "html", escape: "strip-script"}
+        - {path: "/debug", param: "q", value: "lamp", context: "comment"}
+        - {path: "/audit", param: "q", value: "lamp", context: "comment", escape: "html"}
+        - {path: "/export", param: "q", value: "lamp", context: "html", type: "text"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/clean?q=%3Cscr%3Cscriptipt%3Ealert(1)%3C/script%3E", via: "shop", contains: "<script>alert(1)"}
+  - {url: "http://shop.shop.test/debug?q=--%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E", via: "shop", contains: "--><img src=x onerror=alert(1)>"}
+  - {url: "http://shop.shop.test/audit?q=--%3E", via: "shop", contains: "--&gt;"}

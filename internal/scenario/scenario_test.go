@@ -430,7 +430,8 @@ selftest:
 func TestEndpointTruthAndValidation(t *testing.T) {
 	num := Endpoint{Path: "/a", Param: "id", Query: "SELECT x FROM t WHERE id = {}", RejectQuotes: true}
 	str := Endpoint{Path: "/b", Param: "n", Query: "SELECT x FROM t WHERE n LIKE '%{}%'", RejectQuotes: true}
-	if !num.Injectable() || str.Injectable() || (Endpoint{Query: "x = {}", Safe: true}).Injectable() {
+	inj := func(role string, e Endpoint) bool { ok, _ := e.Verdict(role); return ok }
+	if !inj("sqli", num) || inj("sqli", str) || inj("sqli", Endpoint{Query: "x = {}", Safe: true}) {
 		t.Fatal("quote rejection protects only quoted values; binding protects everything")
 	}
 	for name, e := range map[string]Endpoint{
@@ -443,8 +444,88 @@ func TestEndpointTruthAndValidation(t *testing.T) {
 		"extra repeats":  {Path: "/a", Param: "id", Query: "SELECT x FROM t WHERE a = {}", Extra: []string{"id=2"}},
 		"unknown show":   {Path: "/a", Param: "id", Query: "SELECT x FROM t WHERE a = {}", Show: "everything"},
 	} {
-		if e.validate() == nil {
+		if e.validate("sqli") == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+func TestXSSTruth(t *testing.T) {
+	for _, c := range []struct {
+		context, escape, typ string
+		want                 bool
+	}{
+		{"html", "", "", true},
+		{"html", "html", "", false},
+		{"html", "angle", "", false},
+		{"html", "strip-script", "", true},
+		{"html", "none", "text", false},
+		{"html", "none", "json", false},
+		{"attr", "html", "", false},
+		{"attr", "angle", "", true},
+		{"attr", "slashes", "", true},
+		{"attr-single", "angle", "", true},
+		{"attr-unquoted", "html", "", true},
+		{"href", "html", "", true},
+		{"script", "html", "", false},
+		{"script", "angle", "", true},
+		{"script", "slashes", "", true},
+		{"textarea", "angle", "", false},
+		{"textarea", "slashes", "", true},
+		{"comment", "html", "", false},
+		{"comment", "none", "", true},
+	} {
+		got, _ := Endpoint{Context: c.context, Escape: c.escape, Type: c.typ}.Verdict("xss")
+		if got != c.want {
+			t.Errorf("%s escaped %q served as %q: injectable %v, want %v", c.context, c.escape, c.typ, got, c.want)
+		}
+	}
+}
+
+func TestAppEndpointValidation(t *testing.T) {
+	good := map[string]Endpoint{
+		"xss":  {Path: "/s", Param: "q", Context: "attr", Escape: "angle"},
+		"ssti": {Path: "/p", Param: "name", Engine: "jinja2", Template: "<p>Hello {}</p>"},
+		"cmdi": {Path: "/f", Param: "f", Command: "ls -l /app/files/{}", Filter: "basic", Show: "exit"},
+	}
+	for role, e := range good {
+		if err := e.validate(role); err != nil {
+			t.Errorf("%s: %v", role, err)
+		}
+	}
+	for name, c := range map[string]struct {
+		role string
+		e    Endpoint
+	}{
+		"xss without context":  {"xss", Endpoint{Path: "/s", Param: "q"}},
+		"xss unknown escape":   {"xss", Endpoint{Path: "/s", Param: "q", Context: "html", Escape: "magic"}},
+		"ssti without engine":  {"ssti", Endpoint{Path: "/p", Param: "n", Template: "{}"}},
+		"ssti two holes":       {"ssti", Endpoint{Path: "/p", Param: "n", Engine: "mako", Template: "{} {}"}},
+		"cmdi multi-line":      {"cmdi", Endpoint{Path: "/f", Param: "f", Command: "ls {}\nid"}},
+		"cmdi unknown filter":  {"cmdi", Endpoint{Path: "/f", Param: "f", Command: "ls {}", Filter: "regex"}},
+		"cmdi sql show values": {"cmdi", Endpoint{Path: "/f", Param: "f", Command: "ls {}", Show: "rows"}},
+	} {
+		if c.e.validate(c.role) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	for cmd, want := range map[string]bool{
+		"cat {}":                    true,
+		"cat '{}'":                  true,
+		`grep -c "{}" products.txt`: true,
+		"ls /app/files/{} > x":      true,
+		"cat '/app/files/{}'":       false,
+		"cat /app/files/{}":         true,
+		`echo "id: {}"`:             false,
+	} {
+		if got := outsideQuotes(cmd); got != want {
+			t.Errorf("%s: outside quotes %v, want %v", cmd, got, want)
+		}
+	}
+	if ok, why := (Endpoint{Command: "ls {}", Filter: "allowlist"}).Verdict("cmdi"); ok || why != "allowlist" {
+		t.Error("an allowlist leaves nothing to inject")
+	}
+	if ok, _ := (Endpoint{Command: "ls {}", Filter: "basic"}).Verdict("cmdi"); !ok {
+		t.Error("refusing ; & | still leaves $() and newlines")
 	}
 }

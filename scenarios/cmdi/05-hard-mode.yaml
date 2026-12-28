@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: cmdi/hard-mode
+track: cmdi
+title: "Every channel and every look-alike on two consoles."
+description: >
+  An ops console and a build server. Output on the page, success or
+  failure only, nothing at all; quotes, filters, and pages that quote
+  properly or only accept safe names.
+seed: 40105
+world:
+  site: {name: Northgate Ops}
+  zones:
+    - name: ops.test
+      records:
+        - {name: ops, type: A, value: "@ops"}
+        - {name: build, type: A, value: "@build"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: ops
+      ip: 10.77.0.20
+      role: cmdi
+      hostname: ops.ops.test
+      endpoints:
+        - {path: "/ls", param: "d", value: "backups", command: "ls /app/files/{}", show: "exit", filter: "basic"}
+        - {path: "/cat", param: "f", value: "readme.txt", command: "cat /app/files/{}", show: "output", safe: true}
+        - {path: "/find", param: "q", value: "Tent", command: "grep -c '{}' /app/files/products.txt", show: "output", extra: ["v=2"]}
+    - name: build
+      ip: 10.77.0.21
+      role: cmdi
+      hostname: build.ops.test
+      endpoints:
+        - {path: "/tag", param: "t", value: "v1", command: "echo {} > /dev/null", show: "none", filter: "basic"}
+        - {path: "/log", param: "n", value: "readme.txt", command: "tail -n 1 /app/files/{}", show: "output", filter: "allowlist"}
+        - {path: "/env", param: "k", value: "HOME", command: "printenv {}", show: "output"}
+input:
+  domain: ops.test
+selftest:
+  - {url: "http://build.ops.test/env?k=HOME;cat%20/app/secret/flag", via: "build", contains: "TS{"}
+  - {url: "http://ops.ops.test/cat?f=readme.txt';cat%20/app/secret/flag;'", via: "ops", missing: "TS{"}

@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: dalfox
+version: 3.4.0
+homepage: https://github.com/hahwul/dalfox
+tracks: [xss]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: Defaults on every target URL; a parameter counts when dalfox marks it verified (type V).
+run: >
+  dalfox scan -i file {targets} -S -f jsonl -o {out}/dalfox.jsonl > /dev/null 2>&1;
+  python3 {tools}/jsonfields.py {out}/dalfox.jsonl data param type=V > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 20m

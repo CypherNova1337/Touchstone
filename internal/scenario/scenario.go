@@ -160,22 +160,37 @@ type WebHost struct {
 	// SQL injection worlds.
 	Engine    string     `yaml:"engine"`    // role database: mariadb
 	Database  string     `yaml:"database"`  // role sqli: the database host the app queries
-	Endpoints []Endpoint `yaml:"endpoints"` // role sqli: the app's pages and the queries behind them
+	Endpoints []Endpoint `yaml:"endpoints"` // roles sqli, xss, ssti, cmdi: the app's pages and what each does with its parameter
 }
 
-// Endpoint is one page of a SQL-backed app: the query its parameter goes
-// into, and what the page shows of the result.
+// Endpoint is one page of an app: where its parameter goes, and what the
+// page shows of the result. Which fields apply depends on the host's role.
 type Endpoint struct {
-	Path         string   `yaml:"path"`          // e.g. /item
-	Param        string   `yaml:"param"`         // the parameter pasted into the query
-	Value        string   `yaml:"value"`         // its value in the target URL handed to the tool
-	Query        string   `yaml:"query"`         // a SELECT with {} where the parameter goes
-	Show         string   `yaml:"show"`          // rows (the results), exists (found or not) or none (the same page every time)
-	Errors       string   `yaml:"errors"`        // verbose (the database's message), generic (a 500 page) or none
-	Safe         bool     `yaml:"safe"`          // bind the parameter instead of pasting it: not injectable
-	RejectQuotes bool     `yaml:"reject_quotes"` // refuse values with quotes or backslashes
-	WAF          bool     `yaml:"waf"`           // block common payload keywords, the way simple WAF rules do
-	Extra        []string `yaml:"extra"`         // other parameters in the URL, "page=1", that go nowhere
+	Path   string   `yaml:"path"`   // e.g. /item
+	Param  string   `yaml:"param"`  // the parameter the page uses
+	Value  string   `yaml:"value"`  // its value in the target URL handed to the tool
+	Show   string   `yaml:"show"`   // sqli: rows, exists or none; ssti: page or none; cmdi: output, exit or none
+	Errors string   `yaml:"errors"` // sqli, ssti: verbose (the real message), generic (a 500 page) or none
+	Safe   bool     `yaml:"safe"`   // sqli: bind it; ssti: pass it as a variable; cmdi: shell-quote it
+	Extra  []string `yaml:"extra"`  // other parameters in the URL, "page=1", that go nowhere
+
+	// sqli
+	Query        string `yaml:"query"`         // a SELECT with {} where the parameter goes
+	RejectQuotes bool   `yaml:"reject_quotes"` // refuse values with quotes or backslashes
+	WAF          bool   `yaml:"waf"`           // block common payload keywords, the way simple WAF rules do
+
+	// xss
+	Context string `yaml:"context"` // where the value lands: html, attr, attr-single, attr-unquoted, script, href, textarea, comment
+	Escape  string `yaml:"escape"`  // none, html (&<>"'), angle (<> only), slashes (backslash before quotes), strip-script
+	Type    string `yaml:"type"`    // the response's content type: html (default), text or json
+
+	// ssti
+	Engine   string `yaml:"engine"`   // jinja2, mako or tornado
+	Template string `yaml:"template"` // template source with {} where the parameter goes
+
+	// cmdi
+	Command string `yaml:"command"` // a shell command with {} where the parameter goes
+	Filter  string `yaml:"filter"`  // none, basic (refuses ; & |) or allowlist (letters, digits, . _ / - only)
 }
 
 // StringContext reports whether the parameter sits inside quotes.
@@ -184,11 +199,80 @@ func (e Endpoint) StringContext() bool {
 		strings.Contains(e.Query, "'%{}%'") || strings.Contains(e.Query, "'{}%'") || strings.Contains(e.Query, "'%{}'")
 }
 
-// Injectable reports whether the parameter can change the query: it is
-// pasted in, and quotes are either allowed or not needed.
-func (e Endpoint) Injectable() bool {
-	return !e.Safe && !(e.RejectQuotes && e.StringContext())
+// Verdict reports whether the parameter is injectable on a host of the
+// given role, and if not, why not.
+func (e Endpoint) Verdict(role string) (bool, string) {
+	switch role {
+	case "sqli":
+		switch {
+		case e.Safe:
+			return false, "parameterized"
+		case e.RejectQuotes && e.StringContext():
+			return false, "rejects-quotes"
+		}
+	case "xss":
+		switch {
+		case e.Type != "" && e.Type != "html":
+			return false, "not-html"
+		case !xssBreaksOut(e.Context, e.Escape):
+			return false, "escaped"
+		}
+	case "ssti":
+		if e.Safe {
+			return false, "not-in-template"
+		}
+	case "cmdi":
+		switch {
+		case e.Safe:
+			return false, "quoted-for-shell"
+		case e.Filter == "allowlist":
+			return false, "allowlist"
+		}
+	}
+	return true, ""
 }
+
+// xssBreaksOut reports whether a value can start script from where it
+// lands, given what the page escapes. Unquoted attributes and links need
+// no special characters at all; a JS string needs either its quote or a
+// "<" to close the script element.
+func xssBreaksOut(context, escape string) bool {
+	blocked := map[string]string{"html": `<>"'`, "angle": "<>"}[escape]
+	ok := func(c string) bool { return !strings.Contains(blocked, c) }
+	switch context {
+	case "attr-unquoted", "href":
+		return true
+	case "html", "textarea":
+		return ok("<")
+	case "comment":
+		return ok(">")
+	case "attr":
+		return ok(`"`)
+	case "attr-single":
+		return ok("'")
+	case "script":
+		return ok("<") || (ok("'") && escape != "slashes")
+	}
+	return false
+}
+
+// outsideQuotes reports whether a command's {} sits outside any quoted
+// string, or is a whole quoted word, the only places shell-quoting the
+// value keeps it one argument. Inside a quoted string the added quotes
+// close and reopen it instead.
+func outsideQuotes(cmd string) bool {
+	i := strings.Index(cmd, "{}")
+	before, after := cmd[:i], cmd[i+2:]
+	if strings.HasSuffix(before, "'") && strings.HasPrefix(after, "'") || strings.HasSuffix(before, `"`) && strings.HasPrefix(after, `"`) {
+		before = before[:len(before)-1]
+	}
+	return strings.Count(before, "'")%2 == 0 && strings.Count(before, `"`)%2 == 0
+}
+
+var (
+	xssContexts = map[string]bool{"html": true, "attr": true, "attr-single": true, "attr-unquoted": true, "script": true, "href": true, "textarea": true, "comment": true}
+	xssEscapes  = map[string]bool{"": true, "none": true, "html": true, "angle": true, "slashes": true, "strip-script": true}
+)
 
 var (
 	endpointPathRe = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)+/?$|^/$`)
@@ -196,18 +280,74 @@ var (
 	extraRe        = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,31}=[A-Za-z0-9_.-]{0,32}$`)
 )
 
-func (e Endpoint) validate() error {
+func (e Endpoint) validate(role string) error {
 	switch {
 	case !endpointPathRe.MatchString(e.Path):
 		return fmt.Errorf("endpoint %q: path must look like /item", e.Path)
 	case !paramNameRe.MatchString(e.Param):
 		return fmt.Errorf("endpoint %s: param %q isn't a plain name", e.Path, e.Param)
+	case len(e.Value) > 64 || strings.ContainsAny(e.Value, "&#\r\n\x00 "):
+		return fmt.Errorf("endpoint %s: value must be a short plain value", e.Path)
+	}
+	for _, x := range e.Extra {
+		if !extraRe.MatchString(x) || strings.HasPrefix(x, e.Param+"=") {
+			return fmt.Errorf("endpoint %s: extra %q must look like name=value and not repeat the parameter", e.Path, x)
+		}
+	}
+	oneOf := func(field, v string, allowed ...string) error {
+		for _, a := range allowed {
+			if v == a {
+				return nil
+			}
+		}
+		return fmt.Errorf("endpoint %s: %s must be one of %s", e.Path, field, strings.Join(allowed[1:], ", "))
+	}
+	hole := func(field, v string, max int) error {
+		if strings.Count(v, "{}") != 1 || len(v) > max || strings.ContainsAny(v, "\x00") {
+			return fmt.Errorf("endpoint %s: %s needs exactly one {} where the parameter goes, in at most %d characters", e.Path, field, max)
+		}
+		return nil
+	}
+	switch role {
+	case "xss":
+		if !xssContexts[e.Context] {
+			return fmt.Errorf("endpoint %s: context must be html, attr, attr-single, attr-unquoted, script, href, textarea or comment", e.Path)
+		}
+		if !xssEscapes[e.Escape] {
+			return fmt.Errorf("endpoint %s: escape must be none, html, angle, slashes or strip-script", e.Path)
+		}
+		return oneOf("type", e.Type, "", "html", "text", "json")
+	case "ssti":
+		if err := oneOf("engine", e.Engine, "", "jinja2", "mako", "tornado"); err != nil || e.Engine == "" {
+			return fmt.Errorf("endpoint %s: engine must be jinja2, mako or tornado", e.Path)
+		}
+		if err := hole("template", e.Template, 2000); err != nil {
+			return err
+		}
+		if err := oneOf("show", e.Show, "", "page", "none"); err != nil {
+			return err
+		}
+		return oneOf("errors", e.Errors, "", "verbose", "generic", "none")
+	case "cmdi":
+		if err := hole("command", e.Command, 300); err != nil {
+			return err
+		}
+		if strings.ContainsAny(e.Command, "\r\n") {
+			return fmt.Errorf("endpoint %s: command must be one line", e.Path)
+		}
+		if e.Safe && !outsideQuotes(e.Command) {
+			return fmt.Errorf("endpoint %s: a safe command needs {} outside quotes, or as '{}' or \"{}\": shell-quoting a value inside a quoted string undoes the quotes", e.Path)
+		}
+		if err := oneOf("filter", e.Filter, "", "none", "basic", "allowlist"); err != nil {
+			return err
+		}
+		return oneOf("show", e.Show, "", "output", "exit", "none")
+	}
+	switch {
 	case strings.Count(e.Query, "{}") != 1:
 		return fmt.Errorf("endpoint %s: query needs exactly one {} where the parameter goes", e.Path)
 	case !strings.HasPrefix(strings.ToUpper(strings.TrimSpace(e.Query)), "SELECT "), strings.Contains(e.Query, ";"), len(e.Query) > 1000:
 		return fmt.Errorf("endpoint %s: query must be one SELECT of at most 1000 characters", e.Path)
-	case len(e.Value) > 64 || strings.ContainsAny(e.Value, "&#\r\n\x00 "):
-		return fmt.Errorf("endpoint %s: value must be a short plain value", e.Path)
 	}
 	switch e.Show {
 	case "", "rows", "exists", "none":
@@ -219,13 +359,12 @@ func (e Endpoint) validate() error {
 	default:
 		return fmt.Errorf("endpoint %s: errors must be verbose, generic or none", e.Path)
 	}
-	for _, x := range e.Extra {
-		if !extraRe.MatchString(x) || strings.HasPrefix(x, e.Param+"=") {
-			return fmt.Errorf("endpoint %s: extra %q must look like name=value and not repeat the parameter", e.Path, x)
-		}
-	}
 	return nil
 }
+
+// AppRoles are the roles whose hosts are apps with endpoints, each named
+// after the track that grades it.
+var AppRoles = map[string]bool{"sqli": true, "xss": true, "ssti": true, "cmdi": true}
 
 // Injection is one injectable parameter in the world.
 type Injection struct {
@@ -233,12 +372,12 @@ type Injection struct {
 	Endpoint Endpoint
 }
 
-// Injections lists every endpoint parameter that can change its query.
+// Injections lists every endpoint parameter that is injectable.
 func (s *Scenario) Injections() []Injection {
 	var out []Injection
 	for _, h := range s.World.Hosts {
 		for _, e := range h.Endpoints {
-			if e.Injectable() {
+			if ok, _ := e.Verdict(h.Role); ok {
 				out = append(out, Injection{h, e})
 			}
 		}
@@ -370,7 +509,7 @@ var corsPolicies = map[string]bool{"strict": true, "wildcard": true}
 var webRoles = map[string]bool{"front": true, "origin": true, "lookalike": true, "unrelated": true,
 	"redirect": true, "default": true, "closed": true, "dead": true,
 	"collector": true, "ssrf": true, "reflect": true, "open-redirect": true, "app": true, "service": true, "quote": true, "ports": true,
-	"database": true, "sqli": true,
+	"database": true, "sqli": true, "xss": true, "ssti": true, "cmdi": true,
 	"cors": true, "crlf": true, "crlf-safe": true, "hbh": true}
 
 var injectRe = regexp.MustCompile(`^(header:[A-Za-z0-9-]{1,64}|param:[A-Za-z0-9_.-]{1,64}|path)$`)
@@ -848,12 +987,14 @@ func (s *Scenario) validate() error {
 			if db, ok := s.Host(h.Database); !ok || db.Role != "database" {
 				return fmt.Errorf("host %q: database %q isn't a database host in this world", h.Name, h.Database)
 			}
+		}
+		if AppRoles[h.Role] {
 			if len(h.Endpoints) == 0 || len(h.Endpoints) > 50 {
 				return fmt.Errorf("host %q: needs between 1 and 50 endpoints", h.Name)
 			}
 			paths := map[string]bool{}
 			for _, e := range h.Endpoints {
-				if err := e.validate(); err != nil {
+				if err := e.validate(h.Role); err != nil {
 					return fmt.Errorf("host %q: %w", h.Name, err)
 				}
 				if paths[e.Path] {
@@ -1014,7 +1155,7 @@ func (s *Scenario) expected(h WebHost) bool {
 		return h.Role == "crlf"
 	case "hbh":
 		return h.Role == "hbh"
-	case "exposure", "takeover", "content", "ports", "services", "sqli":
+	case "exposure", "takeover", "content", "ports", "services", "sqli", "xss", "ssti", "cmdi":
 		return false // graded per path, name, port or parameter, not per host
 	}
 	return h.Role == "origin"
@@ -1110,7 +1251,7 @@ func Abs(rel, domain string) string {
 // reduced to a hostname.
 func (s *Scenario) RawAnswers() bool {
 	switch s.Track {
-	case "exposure", "content", "ports", "services", "sqli":
+	case "exposure", "content", "ports", "services", "sqli", "xss", "ssti", "cmdi":
 		return true
 	}
 	return len(s.World.Files) > 0 || s.World.Corpus != nil
@@ -1209,7 +1350,7 @@ func (s *Scenario) OpenPorts() []OpenPort {
 	return out
 }
 
-// EndpointURLs are the target URLs of every SQL app endpoint, with the
+// EndpointURLs are the target URLs of every app endpoint, with the
 // parameter's value and any extra parameters.
 func (s *Scenario) EndpointURLs() []string {
 	var out []string

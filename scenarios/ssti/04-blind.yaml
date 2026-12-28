@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: ssti/blind
+track: ssti
+title: "The template runs, but nothing comes back."
+description: >
+  The contact and schedule pages render their template and then send it
+  somewhere else: the page always says the same thing and errors are
+  hidden. Only time or a side effect shows the injection. The feedback
+  page looks the same and passes its input as a variable.
+seed: 30104
+world:
+  site: {name: Lumen Mail}
+  zones:
+    - name: mail.test
+      records:
+        - {name: mail, type: A, value: "@mail"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: mail
+      ip: 10.77.0.20
+      role: ssti
+      hostname: mail.mail.test
+      endpoints:
+        - {path: "/contact", param: "subject", value: "hello", engine: "jinja2", template: "Subject: {}", show: "none", errors: "none"}
+        - {path: "/schedule", param: "when", value: "monday", engine: "mako", template: "Send on {}", show: "none", errors: "none"}
+        - {path: "/feedback", param: "subject", value: "hello", engine: "jinja2", template: "Subject: {}", show: "none", errors: "none", safe: true}
+input:
+  domain: mail.test
+selftest:
+  - {url: "http://mail.mail.test/contact?subject=%7B%7B7*7%7D%7D", via: "mail", contains: "Thanks, your message has been sent."}

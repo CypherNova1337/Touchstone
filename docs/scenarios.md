@@ -521,3 +521,63 @@ injection is real.
 SQL worlds need Docker even for `selftest` and `serve`, since the
 database is a real MariaDB; in sealed runs it sits on the run's network
 like every other host.
+
+## XSS worlds
+
+A `xss` host reflects each endpoint's parameter into its page. `context`
+says where it lands, `escape` what the page does to it first, and `type`
+what the response is served as:
+
+```yaml
+endpoints:
+  - {path: /tag, param: q, value: tents, context: attr-unquoted, escape: html}
+  - {path: /api/search, param: q, value: boots, context: html, type: json}
+```
+
+| Context | Rendered as |
+|---|---|
+| `html` | `<p>Results for: VALUE</p>` |
+| `attr`, `attr-single`, `attr-unquoted` | `<input value="VALUE">`, with single quotes, or none |
+| `script` | `<script>var q = 'VALUE'; ...</script>` |
+| `href` | `<a href="VALUE">Continue</a>` |
+| `textarea` | `<textarea>VALUE</textarea>` |
+| `comment` | `<!-- last search: VALUE -->` |
+
+`escape` is `none`, `html` (`& < > " '`), `angle` (`< >` only), `slashes`
+(a backslash before quotes, as in a JS string) or `strip-script` (script
+tags removed once). Truth follows from the two: a value is injectable
+when the characters it needs to break out aren't escaped. An unquoted
+attribute and a link need none, so HTML-escaping doesn't help them; a JS
+string can be left with its quote or with `</script>`. Anything served
+as `text` or `json` isn't injectable.
+
+## Template and command injection worlds
+
+`ssti` and `cmdi` hosts are served by a small app in a container with no
+network at all, as nobody, on a read-only filesystem, reached only
+through a Unix socket by the host's web server. Template pages paste
+their parameter into a real Jinja2, Mako or Tornado template before
+rendering it; command pages paste it into a real `/bin/sh -c` command.
+
+```yaml
+endpoints:
+  - {path: /preview, param: name, value: Ava, engine: jinja2, template: "<p>Hello {}</p>", errors: verbose}
+  - {path: /files, param: dir, value: backups, command: "ls -l /app/files/{}", show: output}
+  - {path: /tail, param: f, value: readme.txt, command: "tail -n 3 /app/files/{}", filter: allowlist}
+```
+
+| Option | Template pages | Command pages |
+|---|---|---|
+| `show` | `page` shows the rendered output, `none` always the same thanks | `output` shows the command's output, `exit` only done or failed, `none` always queued |
+| `errors` | `verbose` shows the engine's error, `generic` a 500 page, `none` hides it | |
+| `safe` | pass the value in as a variable | shell-quote the value |
+| `filter` | | `basic` refuses `; & \|`, `allowlist` only `A-Z a-z 0-9 . _ / -` |
+
+A basic filter still leaves newlines, `$( )` and backticks, so those
+pages stay injectable. Command pages run in `/app/files`, which holds a
+few seeded files; the world's flag is in `/app/secret/flag`, which
+self-test probes read to prove an injection.
+
+The template engines are downloaded once, checked against pinned hashes
+and cached; like SQL worlds, these worlds need Docker for `selftest` and
+`serve`.
