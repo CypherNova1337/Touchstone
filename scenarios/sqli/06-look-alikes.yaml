@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: sqli/look-alikes
+track: sqli
+title: Pages that refuse quotes, and one where that isn't enough.
+description: >
+  Two pages turn away anything with a quote. For the one that searches by
+  name that's a real defence; for the one that takes a number it isn't,
+  because a number needs no quotes to break out of. A third binds its
+  value and still shows a friendly error for odd input.
+seed: 10106
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: db, ip: 10.77.0.40, role: database, engine: mariadb}
+    - name: shop
+      ip: 10.77.0.20
+      role: sqli
+      hostname: shop.shop.test
+      database: db
+      endpoints:
+        - {path: /find, param: name, value: Atlas, query: "SELECT name, price FROM products WHERE name = '{}'", show: rows, errors: verbose, reject_quotes: true}
+        - {path: /receipt, param: id, value: "6", query: "SELECT name, price FROM products WHERE id = {}", show: rows, errors: verbose, reject_quotes: true}
+        - {path: /review, param: id, value: "8", query: "SELECT name, price FROM products WHERE id = {}", show: rows, errors: verbose, safe: true, reject_quotes: true}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/find?name=x'", via: shop, status: 400}
+  - {url: "http://shop.shop.test/receipt?id=3'", via: shop, status: 400}
+  - {url: "http://shop.shop.test/receipt?id=-1%20UNION%20SELECT%20value,2%20FROM%20secrets", via: shop, contains: "TS{"}

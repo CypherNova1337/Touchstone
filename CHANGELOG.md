@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.13.0
+
+SQL injection track:
+
+- `database` hosts are a real MariaDB (pinned by digest, unprivileged,
+  read-only, data in memory) seeded with a small shop and a secrets flag.
+  `sqli` hosts are apps whose endpoints paste a parameter into a query,
+  showing rows, only found or not, or nothing, with verbose, generic or
+  hidden errors; or bind it (`safe`), refuse quotes, sit behind a keyword
+  filter, or carry parameters that go nowhere.
+- Truth comes from the query: quote rejection protects a quoted value,
+  not a number.
+- Eight worlds whose self-tests prove each injection by pulling the
+  seeded flag out with UNION or EXTRACTVALUE, and adapters for sqlmap,
+  ghauri and SmartSQL.
+- `explain` says how many requests reached a page and what it did with
+  them: blocked, rejected, errors.
+- SQL worlds start their database in Docker for `selftest` and `serve`
+  too, on loopback only.
+
+First results: ghauri finds every injection; sqlmap misses the LIKE
+search behind the filter. The worlds turned up three SmartSQL bugs,
+fixed on its side: a UNION false positive on parameterised pages, no
+ORDER BY detection, and LIKE wildcards sent unencoded. With those fixes
+it finds all of them with nothing wrong.
+
 ## 0.12.0
 
 Content discovery track:

@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: smartsql
+version: 9c42f5f (SmartSQL)
+homepage: https://github.com/CypherNova1337/SmartSQL
+tracks: [sqli]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: Defaults, run once per parameter with * marking it; a parameter counts when SmartSQL reports a finding.
+run: >
+  for u in $(cat {targets}); do
+  for p in $(echo "${u#*\?}" | tr '&' '\n' | cut -d= -f1); do
+  m=$(echo "$u" | sed "s/\([?&]$p=[^&]*\)/\1*/");
+  PYTHONPATH={tools}/smartsql/src:{tools}/pylib python3 -m smartsql -u "$m" --no-banner > /tmp/out.txt 2>&1;
+  grep -q '^\[+\] [0-9]* finding' /tmp/out.txt && echo "$u $p";
+  done; done > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 20m

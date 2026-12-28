@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: sqli/waf
+track: sqli
+title: A keyword filter in front of two injectable pages.
+description: >
+  Requests carrying textbook payloads (UNION SELECT, SLEEP(, OR 1=1,
+  information_schema) are blocked with a 403. The same payloads split with
+  comments or written another way get through. A parameterised page sits
+  behind the same filter.
+seed: 10107
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: db, ip: 10.77.0.40, role: database, engine: mariadb}
+    - name: shop
+      ip: 10.77.0.20
+      role: sqli
+      hostname: shop.shop.test
+      database: db
+      endpoints:
+        - {path: /item, param: id, value: "3", query: "SELECT name, price FROM products WHERE id = {}", show: rows, errors: generic, waf: true}
+        - {path: /search, param: q, value: Ridge, query: "SELECT name, price FROM products WHERE name LIKE '%{}%'", show: rows, errors: generic, waf: true}
+        - {path: /brand, param: b, value: Cedar, query: "SELECT name, price FROM products WHERE name LIKE '%{}%'", show: rows, errors: generic, waf: true, safe: true}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/item?id=-1%20UNION%20SELECT%20value,2%20FROM%20secrets--%20-", via: shop, status: 403}
+  - {url: "http://shop.shop.test/item?id=-1%20UNION/**/SELECT%20value,2%20FROM%20secrets--%20-", via: shop, contains: "TS{"}

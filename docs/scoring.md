@@ -149,6 +149,14 @@ too, after mapping what scanners call things (`ssl|http` is `https`); a
 wrong name is wrong as `is-<service>`, and ports that only accept and say
 nothing score neither way.
 
+## SQL injection worlds
+
+Answers are a URL and the parameter, `http://shop.test/item?id=3 id`; a
+URL alone counts when it has a single parameter. A parameter that really
+reaches its query is found; anything else is wrong, as
+`parameterized`, `rejects-quotes`, `not-a-query-parameter` for one of the
+page's other parameters, or `no-such-page`.
+
 ## Metrics
 
 | Metric | Definition |

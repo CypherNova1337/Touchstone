@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: sqli/basic
+track: sqli
+title: A product page that pastes its id into the query.
+description: >
+  The control case. The item page builds its query from the id and shows
+  the rows and any database error. The product and category pages next
+  to it run parameterised queries and are safe.
+seed: 10101
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: db, ip: 10.77.0.40, role: database, engine: mariadb}
+    - name: shop
+      ip: 10.77.0.20
+      role: sqli
+      hostname: shop.shop.test
+      database: db
+      endpoints:
+        - {path: /item, param: id, value: "3", query: "SELECT name, price FROM products WHERE id = {}", show: rows, errors: verbose}
+        - {path: /product, param: id, value: "4", query: "SELECT name, price FROM products WHERE id = {}", show: rows, errors: verbose, safe: true}
+        - {path: /category, param: name, value: camping, query: "SELECT name, price FROM products WHERE category = '{}'", show: rows, errors: verbose, safe: true}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/item?id=-1%20UNION%20SELECT%20value,2%20FROM%20secrets--%20-", via: shop, status: 200, contains: "TS{"}
+  - {url: "http://shop.shop.test/item?id=3'", via: shop, status: 500, contains: "You have an error in your SQL syntax"}
+  - {url: "http://shop.shop.test/product?id=-1%20UNION%20SELECT%20value,2%20FROM%20secrets--%20-", via: shop, status: 200, missing: "TS{"}

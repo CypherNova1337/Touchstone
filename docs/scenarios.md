@@ -481,3 +481,43 @@ Every other port is closed. A `ports` host with no ports is up with
 everything closed; a `dead` host isn't there. The tool gets the hosts'
 addresses as `{candidates}`. TCP probes take `port`, an optional line to
 `send`, and `contains`.
+
+## SQL injection worlds
+
+A `database` host is a real MariaDB, seeded from the world's seed with a
+small shop: `products`, `users` and a `secrets` table holding one flag.
+A `sqli` host is the app in front of it. Each endpoint says what query
+its parameter goes into and what the page shows:
+
+```yaml
+hosts:
+  - {name: db, ip: 10.77.0.40, role: database, engine: mariadb}
+  - name: shop
+    ip: 10.77.0.20
+    role: sqli
+    hostname: shop.shop.test
+    database: db
+    endpoints:
+      - {path: /item, param: id, value: "3", query: "SELECT name, price FROM products WHERE id = {}", show: rows, errors: verbose}
+      - {path: /find, param: name, value: Atlas, query: "SELECT name FROM products WHERE name = '{}'", show: rows, reject_quotes: true}
+```
+
+The parameter is pasted where `{}` is, unless `safe` binds it instead.
+
+| Option | Effect |
+|---|---|
+| `show` | `rows` puts the results on the page, `exists` says only found or not, `none` always says the same |
+| `errors` | `verbose` shows the database's own message, `generic` a 500 page, `none` hides errors as an empty result |
+| `safe` | a prepared statement: not injectable |
+| `reject_quotes` | 400 for quotes and backslashes; a defence for a quoted value, not for a number |
+| `waf` | 403 for textbook payloads (`UNION SELECT`, `SLEEP(`, `OR 1=1`, `information_schema`, ...); comment-split ones get through |
+| `extra` | other parameters in the target URL that go nowhere |
+
+A parameter is injectable when it's pasted in and its quotes are allowed
+or not needed. Self-test probes can prove it: a UNION or `EXTRACTVALUE`
+payload that brings back the seeded flag (it starts `TS{`) shows the
+injection is real.
+
+SQL worlds need Docker even for `selftest` and `serve`, since the
+database is a real MariaDB; in sealed runs it sits on the run's network
+like every other host.

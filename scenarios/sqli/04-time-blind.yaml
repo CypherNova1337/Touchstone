@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+id: sqli/time-blind
+track: sqli
+title: Nothing changes on the page; only the time it takes.
+description: >
+  The tracking and subscription pages run their query and always answer
+  the same way. The only way to see the injection is to make the database
+  sleep. The feedback page looks identical and binds its value.
+seed: 10104
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - {name: db, ip: 10.77.0.40, role: database, engine: mariadb}
+    - name: shop
+      ip: 10.77.0.20
+      role: sqli
+      hostname: shop.shop.test
+      database: db
+      endpoints:
+        - {path: /track, param: ref, value: spring-sale, query: "SELECT id FROM products WHERE category = '{}'", show: none, errors: none}
+        - {path: /subscribe, param: list, value: "3", query: "SELECT id FROM users WHERE id = {}", show: none, errors: none}
+        - {path: /feedback, param: topic, value: delivery, query: "SELECT id FROM products WHERE category = '{}'", show: none, errors: none, safe: true}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/track?ref=x'", via: shop, status: 200, contains: "Thanks"}

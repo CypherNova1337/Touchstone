@@ -1,5 +1,54 @@
 {
   "$defs": {
+    "Endpoint": {
+      "additionalProperties": false,
+      "properties": {
+        "errors": {
+          "description": "verbose (the database's message), generic (a 500 page) or none",
+          "type": "string"
+        },
+        "extra": {
+          "description": "other parameters in the URL, \"page=1\", that go nowhere",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "param": {
+          "description": "the parameter pasted into the query",
+          "type": "string"
+        },
+        "path": {
+          "description": "e.g. /item",
+          "type": "string"
+        },
+        "query": {
+          "description": "a SELECT with {} where the parameter goes",
+          "type": "string"
+        },
+        "reject_quotes": {
+          "description": "refuse values with quotes or backslashes",
+          "type": "boolean"
+        },
+        "safe": {
+          "description": "bind the parameter instead of pasting it: not injectable",
+          "type": "boolean"
+        },
+        "show": {
+          "description": "rows (the results), exists (found or not) or none (the same page every time)",
+          "type": "string"
+        },
+        "value": {
+          "description": "its value in the target URL handed to the tool",
+          "type": "string"
+        },
+        "waf": {
+          "description": "block common payload keywords, the way simple WAF rules do",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "File": {
       "additionalProperties": false,
       "properties": {
@@ -389,12 +438,27 @@
           ],
           "type": "string"
         },
+        "database": {
+          "description": "role sqli: the database host the app queries",
+          "type": "string"
+        },
         "delay": {
           "description": "wait this long before answering",
           "type": "string"
         },
         "domain": {
           "description": "collector: the callback domain it answers for",
+          "type": "string"
+        },
+        "endpoints": {
+          "description": "role sqli: the app's pages and the queries behind them",
+          "items": {
+            "$ref": "#/$defs/Endpoint"
+          },
+          "type": "array"
+        },
+        "engine": {
+          "description": "role database: mariadb",
           "type": "string"
         },
         "expose": {
@@ -482,6 +546,7 @@
             "cors",
             "crlf",
             "crlf-safe",
+            "database",
             "dead",
             "default",
             "front",
@@ -494,6 +559,7 @@
             "redirect",
             "reflect",
             "service",
+            "sqli",
             "ssrf",
             "unrelated"
           ],
@@ -616,7 +682,7 @@
       "type": "string"
     },
     "track": {
-      "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, content, ports, services, exposure, takeover, secrets, patterns.",
+      "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, content, sqli, ports, services, exposure, takeover, secrets, patterns.",
       "type": "string"
     },
     "truth": {
