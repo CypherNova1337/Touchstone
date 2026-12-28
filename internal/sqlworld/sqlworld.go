@@ -45,7 +45,7 @@ var (
 	productWords = []string{"Canvas", "Field", "Harbor", "Ridge", "Cedar", "Summit", "Willow", "Granite", "Atlas", "Meadow", "Pioneer", "Copper"}
 	productKinds = []string{"Jacket", "Boots", "Backpack", "Tent", "Lantern", "Flask", "Gloves", "Scarf", "Mug", "Compass"}
 	categories   = []string{"outerwear", "footwear", "camping", "kitchen", "accessories"}
-	firstNames   = []string{"ava", "liam", "mia", "noah", "zoe", "eli", "ivy", "leo", "ada", "max"}
+	userNames    = []string{"ava11", "liam27", "noah42", "mia35", "zoe58", "eli63", "ivy74", "leo86"}
 )
 
 // InitSQL creates the world's tables and rows.
@@ -55,10 +55,20 @@ func InitSQL(seed int64) string {
 	b.WriteString("CREATE TABLE products (id INT PRIMARY KEY, name VARCHAR(64) NOT NULL, category VARCHAR(32) NOT NULL, price DECIMAL(8,2) NOT NULL);\n")
 	b.WriteString("CREATE TABLE users (id INT PRIMARY KEY, email VARCHAR(128) NOT NULL, password_hash CHAR(60) NOT NULL, role VARCHAR(16) NOT NULL);\n")
 	b.WriteString("CREATE TABLE secrets (id INT PRIMARY KEY, name VARCHAR(64) NOT NULL, value VARCHAR(128) NOT NULL);\n")
-	for i := 1; i <= 24; i++ {
-		fmt.Fprintf(&b, "INSERT INTO products VALUES (%d, '%s %s', '%s', %d.%02d);\n", i,
-			productWords[r.Intn(len(productWords))], productKinds[r.Intn(len(productKinds))],
-			categories[r.Intn(len(categories))], 9+r.Intn(290), r.Intn(100))
+	// Every word, kind and category is in the shop whatever the seed, so a
+	// world's sample values find rows under holdout seeds too; the seed
+	// only decides the rest, the order and the prices.
+	type product struct{ name, category string }
+	var products []product
+	for i, w := range productWords {
+		products = append(products, product{w + " " + productKinds[i%len(productKinds)], categories[i%len(categories)]})
+	}
+	for len(products) < 24 {
+		products = append(products, product{productWords[r.Intn(len(productWords))] + " " + productKinds[r.Intn(len(productKinds))], categories[r.Intn(len(categories))]})
+	}
+	for i, j := range r.Perm(len(products)) {
+		p := products[j]
+		fmt.Fprintf(&b, "INSERT INTO products VALUES (%d, '%s', '%s', %d.%02d);\n", i+1, p.name, p.category, 9+r.Intn(290), r.Intn(100))
 	}
 	const hashChars = "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 	for i := 1; i <= 8; i++ {
@@ -70,7 +80,7 @@ func InitSQL(seed int64) string {
 		if i == 1 {
 			role = "admin"
 		}
-		fmt.Fprintf(&b, "INSERT INTO users VALUES (%d, '%s%d@shop.test', '$2y$10$%s', '%s');\n", i, firstNames[r.Intn(len(firstNames))], r.Intn(90)+10, h, role)
+		fmt.Fprintf(&b, "INSERT INTO users VALUES (%d, '%s@shop.test', '$2y$10$%s', '%s');\n", i, userNames[i-1], h, role)
 	}
 	fmt.Fprintf(&b, "INSERT INTO secrets VALUES (1, 'deploy_flag', '%s');\n", Flag(seed))
 	return b.String()

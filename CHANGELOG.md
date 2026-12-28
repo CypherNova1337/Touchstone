@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.1
+
+- SQL worlds' shop data always holds every product word, kind and
+  category and a fixed set of users, whatever the seed. The seed only
+  decides the order, the prices and the rest. Before, a holdout seed
+  could leave a world's sample value matching nothing, so a search page
+  returned no rows and boolean-blind detection had nothing to compare.
+  The v0.14.0 release scorecard showed it: SmartSQL and sqlmap both
+  missed `sqli/waf`'s search there, while finding it on the regular seed.
+
 ## 0.14.0
 
 XSS, template injection and command injection tracks:
