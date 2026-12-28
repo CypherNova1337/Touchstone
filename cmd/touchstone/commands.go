@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/CypherNova1337/touchstone/internal/appworld"
 	"github.com/CypherNova1337/touchstone/internal/corpus"
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
 	"github.com/CypherNova1337/touchstone/internal/explain"
@@ -162,7 +163,7 @@ func cmdList(args []string) error {
 			fmt.Printf("%-28s %-8s %3d open  on %2d hosts        %s\n", s.ID, s.Track, len(s.OpenPorts()), len(s.CandidateHosts()), s.Title)
 			continue
 		}
-		if s.Track == "sqli" {
+		if scenario.AppRoles[s.Track] {
 			fmt.Printf("%-28s %-8s %2d injectable of %2d pages     %s\n", s.ID, s.Track, len(s.Injections()), len(s.EndpointURLs()), s.Title)
 			continue
 		}
@@ -251,25 +252,15 @@ func cmdTruth(args []string) error {
 		}
 		return nil
 	}
-	if s.Track == "sqli" {
+	if scenario.AppRoles[s.Track] {
 		fmt.Printf("# %s: pages (seed %d, flag %s)\n", s.ID, s.Seed, sqlworld.Flag(s.Seed))
 		for _, h := range s.World.Hosts {
 			for _, e := range h.Endpoints {
 				tag := "INJECTABLE"
-				switch {
-				case e.Safe:
-					tag = "parameterized"
-				case !e.Injectable():
-					tag = "rejects quotes"
+				if ok, why := e.Verdict(h.Role); !ok {
+					tag = why
 				}
-				var how []string
-				for _, x := range []string{"show " + or(e.Show, "rows"), "errors " + or(e.Errors, "none")} {
-					how = append(how, x)
-				}
-				if e.WAF {
-					how = append(how, "behind a filter")
-				}
-				fmt.Printf("%-18s %-14s %-6s %-15s %s\n", h.Hostname, e.Path, e.Param, tag, strings.Join(how, ", "))
+				fmt.Printf("%-18s %-14s %-6s %-22s %s\n", h.Hostname, e.Path, e.Param, tag, strings.Join(pageTraits(h.Role, e), ", "))
 			}
 		}
 		return nil
@@ -497,6 +488,7 @@ func cmdServeWeb(args []string) error {
 	path := fs.String("scenario", "", "")
 	name := fs.String("host", "", "")
 	stats := fs.String("stats", "", "")
+	appSock := fs.String("app", "", "")
 	opt := loadFlags(fs)
 	fs.Parse(args)
 	s, err := scenario.LoadWith(*path, *opt)
@@ -538,6 +530,12 @@ func cmdServeWeb(args []string) error {
 	srv := webd.New(s, h)
 	if db, ok := s.Host(h.Database); ok && h.Role == "sqli" {
 		srv.SetDatabase(net.JoinHostPort(db.IP, "3306"))
+	}
+	if *appSock != "" {
+		if err := appworld.WaitReady(*appSock, 60*time.Second); err != nil {
+			return err
+		}
+		srv.SetApp(*appSock)
 	}
 	if err := srv.Start("0.0.0.0:80", "0.0.0.0:443"); err != nil {
 		return err
@@ -781,6 +779,25 @@ func cmdLint(args []string) error {
 		return errGate
 	}
 	return nil
+}
+
+// pageTraits describes how a page handles its parameter, for truth.
+func pageTraits(role string, e scenario.Endpoint) []string {
+	var how []string
+	switch role {
+	case "sqli":
+		how = append(how, "show "+or(e.Show, "rows"), "errors "+or(e.Errors, "none"))
+		if e.WAF {
+			how = append(how, "behind a filter")
+		}
+	case "xss":
+		how = append(how, "in "+e.Context, "escape "+or(e.Escape, "none"), "served as "+or(e.Type, "html"))
+	case "ssti":
+		how = append(how, e.Engine, "show "+or(e.Show, "page"), "errors "+or(e.Errors, "none"))
+	case "cmdi":
+		how = append(how, "runs "+e.Command, "show "+or(e.Show, "output"), "filter "+or(e.Filter, "none"))
+	}
+	return how
 }
 
 func or(s, def string) string {

@@ -8,9 +8,10 @@ import (
 	"github.com/CypherNova1337/touchstone/internal/scenario"
 )
 
-// scoreSQLi grades "URL param" answers by host, page and parameter. A
-// report without a parameter counts when the URL has only one.
-func scoreSQLi(s *scenario.Scenario, reported []string) Result {
+// scoreParams grades "URL param" answers for the injection tracks by
+// host, page and parameter. A report without a parameter counts when the
+// URL has only one.
+func scoreParams(s *scenario.Scenario, reported []string) Result {
 	byName := map[string]scenario.WebHost{}
 	for _, h := range s.World.Hosts {
 		byName[h.IP] = h
@@ -56,22 +57,27 @@ func scoreSQLi(s *scenario.Scenario, reported []string) Result {
 				ep = &h.Endpoints[i]
 			}
 		}
-		switch {
-		case ep == nil:
+		if ep == nil {
 			res.FP++
 			res.Wrong = append(res.Wrong, Wrong{key, "no-such-page"})
-		case param != ep.Param:
+			continue
+		}
+		if param == "" {
 			res.FP++
-			res.Wrong = append(res.Wrong, Wrong{key, "not-a-query-parameter"})
-		case ep.Injectable():
+			res.Wrong = append(res.Wrong, Wrong{key, "parameter-not-named"})
+			continue
+		}
+		if param != ep.Param {
+			res.FP++
+			res.Wrong = append(res.Wrong, Wrong{key, "parameter-goes-nowhere"})
+			continue
+		}
+		if ok, why := ep.Verdict(h.Role); ok {
 			res.TP++
 			res.Found = append(res.Found, key)
-		case ep.Safe:
+		} else {
 			res.FP++
-			res.Wrong = append(res.Wrong, Wrong{key, "parameterized"})
-		default:
-			res.FP++
-			res.Wrong = append(res.Wrong, Wrong{key, "rejects-quotes"})
+			res.Wrong = append(res.Wrong, Wrong{key, why})
 		}
 	}
 	for _, in := range s.Injections() {

@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: xss/links-and-text
+track: xss
+title: "Redirect links, text areas and comments."
+description: >
+  A "continue" link takes its target from the URL, and HTML-escaping does
+  nothing about javascript: links. A text area shows a draft, raw on one
+  page and with angle brackets escaped on another, where it can't be
+  closed. The back link escapes a quoted attribute and holds.
+seed: 20104
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: xss
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/out", param: "next", value: "/cart", context: "href", escape: "html"}
+        - {path: "/draft", param: "body", value: "hello", context: "textarea"}
+        - {path: "/notes", param: "body", value: "hello", context: "textarea", escape: "angle"}
+        - {path: "/back", param: "to", value: "/cart", context: "attr", escape: "html"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/out?next=javascript:alert(1)", via: "shop", contains: "href=\"javascript:alert(1)\""}
+  - {url: "http://shop.shop.test/draft?body=%3C/textarea%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E", via: "shop", contains: "</textarea><img src=x onerror=alert(1)>"}
+  - {url: "http://shop.shop.test/notes?body=%3C/textarea%3E", via: "shop", contains: "&lt;/textarea&gt;"}

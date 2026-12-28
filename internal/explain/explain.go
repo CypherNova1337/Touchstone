@@ -54,12 +54,10 @@ func Build(res *runner.Result, s *scenario.Scenario, events []trace.Event) Repor
 		Precision: res.Score.Precision, Recall: res.Score.Recall, Traffic: summarize(events)}
 	m := matcher{s: s, events: events}
 	for _, w := range res.Score.Wrong {
-		it := m.explain(w.Name, false)
-		it.Reason = w.Reason
-		r.Wrong = append(r.Wrong, it)
+		r.Wrong = append(r.Wrong, m.explain(w.Name, false, w.Reason))
 	}
 	for _, a := range res.Score.Missed {
-		r.Missed = append(r.Missed, m.explain(a, true))
+		r.Missed = append(r.Missed, m.explain(a, true, ""))
 	}
 	return r
 }
@@ -124,8 +122,8 @@ func (m matcher) host(answer string) (scenario.WebHost, bool) {
 	return scenario.WebHost{}, false
 }
 
-func (m matcher) explain(answer string, missed bool) Item {
-	it := Item{Answer: answer}
+func (m matcher) explain(answer string, missed bool, reason string) Item {
+	it := Item{Answer: answer, Reason: reason}
 	switch m.s.Track {
 	case "secrets", "patterns":
 		if missed {
@@ -138,8 +136,8 @@ func (m matcher) explain(answer string, missed bool) Item {
 		return m.exposure(it, missed)
 	case "ports", "services":
 		return m.port(it, missed)
-	case "sqli":
-		return m.sqli(it, missed)
+	case "sqli", "xss", "ssti", "cmdi":
+		return m.param(it, missed)
 	case "takeover":
 		return m.takeover(m.byName(it, missed, true), missed)
 	}
@@ -149,10 +147,14 @@ func (m matcher) explain(answer string, missed bool) Item {
 	return m.byName(it, missed, false)
 }
 
-// sqli explains a "host path param" answer from the requests the tool
+// param explains a "host path param" answer from the requests the tool
 // sent to that page: how many, and what the page did with them.
-func (m matcher) sqli(it Item, missed bool) Item {
+func (m matcher) param(it Item, missed bool) Item {
 	f := strings.Fields(it.Answer)
+	if len(f) == 2 && it.Reason == "parameter-not-named" {
+		it.Verdict = "reported the page without saying which of its parameters is injectable"
+		return it
+	}
 	if len(f) < 3 {
 		it.Verdict = "not a page in this world"
 		return it
@@ -176,14 +178,26 @@ func (m matcher) sqli(it Item, missed bool) Item {
 		it.Verdict = "never sent the page a request"
 	case missed && codes["HTTP 403"] > n/2:
 		it.Verdict = fmt.Sprintf("%d of %d requests were blocked by the filter, and it never found a way past it", codes["HTTP 403"], n)
+	case missed && codes["HTTP 400"] > n/2:
+		it.Verdict = fmt.Sprintf("%d of %d requests were refused by the input filter, and it never found a payload the filter lets through", codes["HTTP 400"], n)
 	case missed:
 		it.Verdict = fmt.Sprintf("sent %d requests, %d of them with %s, without concluding it was injectable", n, withParam, param)
 	case it.Reason == "parameterized":
 		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page binds %s: nothing it sent reached the query", n, param)
 	case it.Reason == "rejects-quotes":
 		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page refuses quotes and the value sits inside them", n)
-	case it.Reason == "not-a-query-parameter":
-		it.Verdict = param + " never goes near the database"
+	case it.Reason == "parameter-goes-nowhere":
+		it.Verdict = param + " is never used by the page"
+	case it.Reason == "escaped":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page escapes every character it would need to break out where the value lands", n)
+	case it.Reason == "not-html":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page isn't served as HTML, so the reflection can't run", n)
+	case it.Reason == "not-in-template":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but %s is passed to the template as a variable, not written into it", n, param)
+	case it.Reason == "quoted-for-shell":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but %s is shell-quoted before the command runs", n, param)
+	case it.Reason == "allowlist":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page only accepts letters, digits and . _ / -", n)
 	default:
 		it.Verdict = fmt.Sprintf("reported it after %d requests", n)
 	}

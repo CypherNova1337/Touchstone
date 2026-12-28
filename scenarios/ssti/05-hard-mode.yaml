@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: ssti/hard-mode
+track: ssti
+title: "Three engines and their look-alikes on two apps."
+description: >
+  A mail app and a forms builder. Between them: every engine, errors shown,
+  generic or hidden, blind pages, extra parameters that go nowhere, and
+  pages that pass input as a variable and print it back, braces and all.
+seed: 30105
+world:
+  site: {name: Lumen Mail}
+  zones:
+    - name: mail.test
+      records:
+        - {name: mail, type: A, value: "@mail"}
+        - {name: forms, type: A, value: "@forms"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: mail
+      ip: 10.77.0.20
+      role: ssti
+      hostname: mail.mail.test
+      endpoints:
+        - {path: "/t", param: "n", value: "ava", engine: "jinja2", template: "<p>Hi {}</p>", errors: "generic", extra: ["lang=en"]}
+        - {path: "/m", param: "n", value: "ava", engine: "mako", template: "<p>Hi {}</p>", errors: "verbose", safe: true}
+        - {path: "/w", param: "n", value: "ava", engine: "tornado", template: "<p>Hi {}</p>", errors: "none"}
+    - name: forms
+      ip: 10.77.0.21
+      role: ssti
+      hostname: forms.mail.test
+      endpoints:
+        - {path: "/title", param: "t", value: "survey", engine: "mako", template: "<h1>{}</h1>", show: "none", errors: "none"}
+        - {path: "/label", param: "l", value: "email", engine: "jinja2", template: "<label>{}</label>", errors: "verbose", safe: true}
+        - {path: "/hint", param: "h", value: "optional", engine: "tornado", template: "<small>{}</small>", errors: "generic", safe: true}
+input:
+  domain: mail.test
+selftest:
+  - {url: "http://mail.mail.test/t?n=%7B%7B7*7%7D%7D", via: "mail", contains: "Hi 49"}
+  - {url: "http://forms.mail.test/label?l=%7B%7B7*7%7D%7D", via: "forms", contains: "{{7*7}}"}

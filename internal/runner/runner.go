@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/CypherNova1337/touchstone/internal/adapter"
+	"github.com/CypherNova1337/touchstone/internal/appworld"
 	"github.com/CypherNova1337/touchstone/internal/corpus"
 	"github.com/CypherNova1337/touchstone/internal/dnsd"
 	"github.com/CypherNova1337/touchstone/internal/oastd"
@@ -484,6 +485,26 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 		}
 		containers = append(containers, name)
 	}
+	pylib := ""
+	for _, h := range s.World.Hosts {
+		if h.Role != "ssti" && h.Role != "cmdi" {
+			continue
+		}
+		if pylib == "" {
+			if pylib, err = appworld.Pylib(); err != nil {
+				return err
+			}
+		}
+		appDir := filepath.Join(absDir, "range", "app-"+h.Name)
+		if err := appworld.Prepare(appDir, s, h); err != nil {
+			return err
+		}
+		name := netName + "-app-" + h.Name
+		if _, err := docker(append([]string{"run", "-d", "--name", name}, appworld.Args(appDir, pylib)...)...); err != nil {
+			return err
+		}
+		containers = append(containers, name)
+	}
 	for _, h := range s.World.Hosts {
 		if h.Role == "dead" || h.Role == "database" {
 			continue
@@ -493,6 +514,9 @@ func runDocker(a *adapter.Adapter, s *scenario.Scenario, o Options, j Job, dir s
 		args = append(args, mounts...)
 		args = append(args, o.BaseImage, "touchstone", "serve-web",
 			"-scenario", "/repo/"+filepath.ToSlash(rel), "-host", h.Name, "-stats", "/range/web-"+h.Name+".json")
+		if h.Role == "ssti" || h.Role == "cmdi" {
+			args = append(args, "-app", "/range/app-"+h.Name+"/sock/app.sock")
+		}
 		args = append(args, loadFlags(s, j)...)
 		if _, err := docker(args...); err != nil {
 			return err

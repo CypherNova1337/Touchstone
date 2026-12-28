@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: xss/attributes
+track: xss
+title: "The query lands inside an input's value."
+description: >
+  Three search boxes echo the query back into the input field. One escapes
+  everything but leaves the attribute unquoted, so a space is enough to add
+  an event handler; one only escapes angle brackets inside single quotes;
+  one escapes everything inside double quotes, which holds.
+seed: 20102
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: xss
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/tag", param: "q", value: "tents", context: "attr-unquoted", escape: "html"}
+        - {path: "/lookup", param: "q", value: "tents", context: "attr-single", escape: "angle"}
+        - {path: "/filter", param: "q", value: "tents", context: "attr", escape: "html"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/tag?q=x%20autofocus%20onfocus%3Dalert(1)", via: "shop", contains: "value=x autofocus onfocus=alert(1)>"}
+  - {url: "http://shop.shop.test/lookup?q=x'%20autofocus%20onfocus%3D'alert(1)", via: "shop", contains: "value='x' autofocus onfocus='alert(1)'"}
+  - {url: "http://shop.shop.test/filter?q=x%22%20autofocus%20onfocus%3D%22alert(1)", via: "shop", contains: "value=\"x&#34; autofocus"}

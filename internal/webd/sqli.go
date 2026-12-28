@@ -38,18 +38,34 @@ func (s *Server) database() (*sql.DB, error) {
 	return s.db, s.dbErr
 }
 
-func (s *Server) serveSQLi(w http.ResponseWriter, r *http.Request) {
-	var e *scenario.Endpoint
+// endpoint finds the app page a request is for.
+func (s *Server) endpoint(r *http.Request) *scenario.Endpoint {
 	for i := range s.cfg.Endpoints {
 		if scenario.ContentKey(s.cfg.Endpoints[i].Path) == scenario.ContentKey(r.URL.Path) {
-			e = &s.cfg.Endpoints[i]
+			return &s.cfg.Endpoints[i]
 		}
 	}
+	return nil
+}
+
+func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
+	e := s.endpoint(r)
 	if e == nil {
 		writeHTML(w, http.StatusNotFound, s.page("Not found", "<p>That page doesn't exist.</p>"))
 		return
 	}
-	v := r.FormValue(e.Param)
+	switch s.cfg.Role {
+	case "xss":
+		s.serveXSS(w, r, e)
+	case "ssti", "cmdi":
+		s.proxyApp(w, r)
+	default:
+		s.serveSQLi(w, r, e)
+	}
+}
+
+func (s *Server) serveSQLi(w http.ResponseWriter, r *http.Request, e *scenario.Endpoint) {
+	v, _ := queryValue(r, e.Param)
 	if v == "" {
 		writeHTML(w, http.StatusOK, s.page("Search", fmt.Sprintf(`<form><input name="%s"><button>Go</button></form>`, html.EscapeString(e.Param))))
 		return

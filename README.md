@@ -186,7 +186,7 @@ On macOS, build a linux copy for the range containers and pass it with
 
 ## Scenarios
 
-Ninety-four worlds ship today in fourteen tracks. `touchstone list` prints
+A hundred and ten worlds ship today in seventeen tracks. `touchstone list` prints
 them, and `touchstone truth FILE` prints a DNS world's answer key.
 
 ### DNS: subdomain brute force and permutation
@@ -323,6 +323,39 @@ real as the database.
 | `sqli/waf` | A keyword filter that stops textbook payloads and lets comment-split ones through |
 | `sqli/hard-mode` | Every technique and every decoy across two apps |
 
+### XSS: every place a reflection can land
+
+Reflections in page text, every kind of attribute, a JS string, a link,
+a text area and a comment, each with the escaping hand-rolled code tends
+to use. Truth follows from both: HTML-escaping protects a quoted
+attribute and does nothing for an unquoted one or a `javascript:` link.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `xss/basic` | Raw reflection, next to an escaped one and one served as JSON |
+| `xss/attributes` | Unquoted, single-quoted and double-quoted values, escaped differently |
+| `xss/script-context` | A JS string: a quote ends it, `</script>` ends the element, HTML-escaping holds |
+| `xss/links-and-text` | `javascript:` links, text areas raw and escaped |
+| `xss/filters` | A script-tag stripper, comments raw and escaped, a plain-text echo |
+| `xss/hard-mode` | Every context and look-alike across two sites |
+
+### Template and command injection: real engines, real shell, no network
+
+Pages paste input into real Jinja2, Mako and Tornado templates, or into a
+real shell command, inside a sandbox with no network at all. Self-tests
+prove each injection by running code and reading the world's flag.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `ssti/jinja2`, `ssti/mako`, `ssti/tornado` | Each engine, with errors shown, generic or hidden, next to pages that pass input as a variable |
+| `ssti/blind` | The template runs and nothing comes back |
+| `ssti/hard-mode` | Three engines and their look-alikes across two apps |
+| `cmdi/basic` | `ls` on your input, next to a viewer that quotes it |
+| `cmdi/quoted` | Input inside single and double quotes |
+| `cmdi/blind` | Only done or failed, or always "queued" |
+| `cmdi/filters` | A `; & \|` blocklist that newlines and `$( )` walk past, and an allowlist that holds |
+| `cmdi/hard-mode` | Every channel and look-alike across two consoles |
+
 ### Ports and services: what's listening, and what it is
 
 Hosts listen on chosen ports with services that answer like the real
@@ -403,6 +436,13 @@ is real.
 | `sqlmap` | [sqlmap](https://sqlmap.org) 1.10.11 | defaults, `--batch` |
 | `ghauri` | [ghauri](https://github.com/r0oth3x49/ghauri) 1.4.3 | defaults, `--batch` |
 | `smartsql` | [SmartSQL](https://github.com/CypherNova1337/SmartSQL) | adaptive detection, one run per parameter |
+| `nuclei-dast-sqli` | nuclei v3.11.1, templates v10.5.4 | `-dast` with the `dast/vulnerabilities/sqli` templates |
+| `dalfox` | [dalfox](https://github.com/hahwul/dalfox) 3.4.0 | defaults; verified findings |
+| `kxss` | [kxss](https://github.com/Emoe/kxss) | reflection check; a parameter counts when `< > " '` come back unfiltered |
+| `nuclei-dast-xss` | nuclei v3.11.1, templates v10.5.4 | `-dast` with the `dast/vulnerabilities/xss` templates |
+| `sstimap` | [SSTImap](https://github.com/vladko312/SSTImap) 1.4 | defaults |
+| `nuclei-dast-ssti` | nuclei v3.11.1, templates v10.5.4 | `-dast` with the `dast/vulnerabilities/ssti` templates |
+| `commix` | [commix](https://github.com/commixproject/commix) 4.2 | defaults, `--batch` |
 | `nuclei-exposure` | nuclei v3.11.1, templates v10.5.4 | every `http/exposures` template, plus server-status and actuator env |
 | `status-200` | curl | the naive baseline: any well-known path that answers 200 |
 | `nuclei-takeover` | nuclei v3.11.1, templates v10.5.4 | every `http/takeovers` template |
@@ -517,7 +557,7 @@ sealed and needs permission to bind port 53.
 - [x] **0.11** Versioned file formats, published JSON Schemas, `touchstone lint`
 - [x] **0.12** Content discovery, port scanning and service detection tracks
 - [x] **0.13** SQL injection on a real database engine
-- [ ] **0.14** XSS, template injection and command injection
+- [x] **0.14** XSS, template injection and command injection
 - [ ] **0.15** Path traversal, open redirects and parameter discovery
 - [ ] **0.16** Crawling, endpoint extraction, fingerprinting, JWT and GraphQL
 - [ ] **1.0** Maintainer-reviewed adapters

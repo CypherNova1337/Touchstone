@@ -100,7 +100,7 @@ func TestScenariosSelfTest(t *testing.T) {
 			}
 			continue
 		}
-		if s.Track == "sqli" {
+		if scenario.AppRoles[s.Track] {
 			// At least one real injection and one decoy, and the scorer
 			// must count every page right when every page is reported.
 			var all []string

@@ -90,8 +90,8 @@ func Score(s *scenario.Scenario, w *zone.World, reported []string) Result {
 		return scoreExposure(s, reported)
 	case "content":
 		return scoreContent(s, reported)
-	case "sqli":
-		return scoreSQLi(s, reported)
+	case "sqli", "xss", "ssti", "cmdi":
+		return scoreParams(s, reported)
 	case "ports":
 		return scorePorts(s, reported, false)
 	case "services":

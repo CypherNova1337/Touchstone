@@ -149,13 +149,25 @@ too, after mapping what scanners call things (`ssl|http` is `https`); a
 wrong name is wrong as `is-<service>`, and ports that only accept and say
 nothing score neither way.
 
-## SQL injection worlds
+## Injection worlds
 
+SQL, XSS, template and command injection worlds are graded the same way.
 Answers are a URL and the parameter, `http://shop.test/item?id=3 id`; a
 URL alone counts when it has a single parameter. A parameter that really
-reaches its query is found; anything else is wrong, as
-`parameterized`, `rejects-quotes`, `not-a-query-parameter` for one of the
-page's other parameters, or `no-such-page`.
+is injectable is found; anything else is wrong, with a reason:
+
+| Reason | Track | Meaning |
+|---|---|---|
+| `parameterized` | sqli | the query binds the parameter |
+| `rejects-quotes` | sqli | quotes are refused and the value sits inside them |
+| `escaped` | xss | every character needed to break out where the value lands is escaped |
+| `not-html` | xss | the reflection is served as text or JSON |
+| `not-in-template` | ssti | the value is passed to the template as a variable |
+| `quoted-for-shell` | cmdi | the value is shell-quoted before the command runs |
+| `allowlist` | cmdi | only letters, digits and `. _ / -` are accepted |
+| `parameter-goes-nowhere` | all | one of the page's other parameters |
+| `parameter-not-named` | all | a URL with several parameters, reported without saying which |
+| `no-such-page` | all | not a page in the world |
 
 ## Metrics
 

@@ -37,6 +37,7 @@ type Stats struct {
 }
 
 type Server struct {
+	app      http.Handler // ssti and cmdi: the sandboxed app behind a Unix socket
 	dbAddr   string
 	dbOnce   sync.Once
 	db       *sql.DB
@@ -126,7 +127,7 @@ func (s *Server) httpServer() *http.Server {
 		Handler:           http.HandlerFunc(s.traced),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      s.delay + 30*time.Second,
+		WriteTimeout:      s.delay + s.writeLimit(),
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    64 << 10,
 	}
@@ -309,8 +310,8 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch s.cfg.Role {
-	case "sqli":
-		s.serveSQLi(w, r)
+	case "sqli", "xss", "ssti", "cmdi":
+		s.serveApp(w, r)
 		return
 	case "service":
 		s.serveService(w, r)
@@ -389,3 +390,13 @@ func writeHTML(w http.ResponseWriter, code int, body string) {
 
 // WriteTrace saves what the tool did to this server.
 func (s *Server) WriteTrace(path string) error { return s.trace.WriteFile(path) }
+
+// writeLimit is how long a response may take. App pages get what a proxy
+// in front of a real app usually allows, so time-based checks that verify
+// with long delays can finish.
+func (s *Server) writeLimit() time.Duration {
+	if scenario.AppRoles[s.cfg.Role] {
+		return 75 * time.Second
+	}
+	return 30 * time.Second
+}

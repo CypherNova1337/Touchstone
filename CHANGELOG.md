@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.14.0
+
+XSS, template injection and command injection tracks:
+
+- `xss` hosts reflect a parameter into page text, double, single or
+  unquoted attributes, a JS string, a link, a text area or a comment,
+  with no escaping, full HTML escaping, angle brackets only, backslashed
+  quotes or a once-only script-tag stripper, served as HTML, text or
+  JSON. Truth follows from where the value lands and what is escaped.
+- `ssti` and `cmdi` hosts are served by an app running real Jinja2, Mako
+  and Tornado templates and a real shell, in a container with no network
+  at all, as nobody, read-only, reached only through a Unix socket. Its
+  template engines are wheels pinned by sha256. Pages show their output,
+  only success or failure, or nothing; pass input as a variable or
+  shell-quote it; or sit behind a blocklist or an allowlist.
+- Sixteen worlds whose self-tests prove each injection: rendered
+  payloads for XSS, and code execution reading the world's flag for
+  templates and commands.
+- Adapters for dalfox, kxss, SSTImap, commix, and nuclei's DAST templates
+  for XSS, SSTI and SQL injection.
+- One scorer for every injection track, by host, page and parameter,
+  with reasons for wrong answers (`escaped`, `not-html`,
+  `not-in-template`, `quoted-for-shell`, `allowlist` and the SQL ones).
+- App pages read parameters the way PHP or Flask do: a raw `;` in a value
+  is kept instead of dropping the pair, as Go's parser does.
+- App pages allow 75 seconds per response, so time-based checks that
+  verify with long delays can finish.
+- A safe command page must put `{}` outside quotes: shell-quoting a value
+  inside a quoted string undoes the quotes. commix found that one.
+- `explain` now gives the scorer's reason for every wrong answer; it was
+  attached after the explanation was written.
+
+First results: dalfox and commix find everything with nothing wrong.
+SSTImap misses blind Jinja2, because its Jinja2 plugin has no
+time-based payload of its own and falls back to a bare Python one that a
+template prints as text.
+
 ## 0.13.0
 
 SQL injection track:

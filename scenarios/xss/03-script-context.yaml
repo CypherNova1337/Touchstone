@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: xss/script-context
+track: xss
+title: "The query lands inside a JavaScript string."
+description: >
+  The page sets a JS variable from the query. Escaping angle brackets still
+  lets a quote end the string; escaping quotes with backslashes still lets
+  </script> end the whole element; HTML-escaping both holds.
+seed: 20103
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: xss
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/track", param: "ref", value: "spring", context: "script", escape: "angle"}
+        - {path: "/campaign", param: "ref", value: "spring", context: "script", escape: "slashes"}
+        - {path: "/share", param: "ref", value: "spring", context: "script", escape: "html"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/track?ref=x';alert(1);//", via: "shop", contains: "var q = 'x';alert(1);//'"}
+  - {url: "http://shop.shop.test/campaign?ref=%3C/script%3E%3Cscript%3Ealert(1)%3C/script%3E", via: "shop", contains: "</script><script>alert(1)</script>"}
+  - {url: "http://shop.shop.test/share?ref=x'%3C/script%3E", via: "shop", missing: "x'</script>"}

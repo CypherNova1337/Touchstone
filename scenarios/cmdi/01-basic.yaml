@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: cmdi/basic
+track: cmdi
+title: "A file browser that runs ls on your input."
+description: >
+  The control case. The file page runs ls on the name it's given and shows
+  the output. Next to it, the viewer shell-quotes the name before running
+  cat, the way it should be done.
+seed: 40101
+world:
+  site: {name: Northgate Ops}
+  zones:
+    - name: ops.test
+      records:
+        - {name: ops, type: A, value: "@ops"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: ops
+      ip: 10.77.0.20
+      role: cmdi
+      hostname: ops.ops.test
+      endpoints:
+        - {path: "/files", param: "dir", value: "backups", command: "ls -l /app/files/{}", show: "output"}
+        - {path: "/view", param: "f", value: "readme.txt", command: "cat /app/files/{}", show: "output", safe: true}
+input:
+  domain: ops.test
+selftest:
+  - {url: "http://ops.ops.test/files?dir=backups;cat%20/app/secret/flag", via: "ops", contains: "TS{"}
+  - {url: "http://ops.ops.test/view?f=readme.txt;cat%20/app/secret/flag", via: "ops", missing: "TS{"}

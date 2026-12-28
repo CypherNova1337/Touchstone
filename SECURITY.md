@@ -46,6 +46,14 @@ play, and copy at most 2 KB of input into them.
 
 Exposed files in exposure worlds (`.env`, `.git/config`, SQL dumps)
 carry made-up credentials and internal addresses that exist nowhere.
+Template and command injection worlds run real code execution on
+purpose, so the app that does it runs in its own container with no
+network (`--network none`), as nobody, with every capability dropped, a
+read-only root filesystem, and process, memory and CPU limits. Its only
+connection is a Unix socket to the world's web server. Each request is
+handled in a forked child with a time limit, and commands are killed
+after 25 seconds. Its template engines are wheels pinned by sha256.
+
 A SQL world's database is MariaDB from an image pinned by digest, run
 as its unprivileged user with every capability dropped, a read-only root
 filesystem, its data in memory, and memory and process limits. The app in

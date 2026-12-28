@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
 format: 1
 name: smartsql
-version: 9c42f5f (SmartSQL)
+version: 94da013 (SmartSQL)
 homepage: https://github.com/CypherNova1337/SmartSQL
 tracks: [sqli]
 image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76

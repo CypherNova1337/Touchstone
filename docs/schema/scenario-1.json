@@ -3,8 +3,24 @@
     "Endpoint": {
       "additionalProperties": false,
       "properties": {
+        "command": {
+          "description": "a shell command with {} where the parameter goes",
+          "type": "string"
+        },
+        "context": {
+          "description": "where the value lands: html, attr, attr-single, attr-unquoted, script, href, textarea, comment",
+          "type": "string"
+        },
+        "engine": {
+          "description": "jinja2, mako or tornado",
+          "type": "string"
+        },
         "errors": {
-          "description": "verbose (the database's message), generic (a 500 page) or none",
+          "description": "sqli, ssti: verbose (the real message), generic (a 500 page) or none",
+          "type": "string"
+        },
+        "escape": {
+          "description": "none, html (&<>\"'), angle (<> only), slashes (backslash before quotes), strip-script",
           "type": "string"
         },
         "extra": {
@@ -14,8 +30,12 @@
           },
           "type": "array"
         },
+        "filter": {
+          "description": "none, basic (refuses ; & |) or allowlist (letters, digits, . _ / - only)",
+          "type": "string"
+        },
         "param": {
-          "description": "the parameter pasted into the query",
+          "description": "the parameter the page uses",
           "type": "string"
         },
         "path": {
@@ -31,11 +51,19 @@
           "type": "boolean"
         },
         "safe": {
-          "description": "bind the parameter instead of pasting it: not injectable",
+          "description": "sqli: bind it; ssti: pass it as a variable; cmdi: shell-quote it",
           "type": "boolean"
         },
         "show": {
-          "description": "rows (the results), exists (found or not) or none (the same page every time)",
+          "description": "sqli: rows, exists or none; ssti: page or none; cmdi: output, exit or none",
+          "type": "string"
+        },
+        "template": {
+          "description": "template source with {} where the parameter goes",
+          "type": "string"
+        },
+        "type": {
+          "description": "the response's content type: html (default), text or json",
           "type": "string"
         },
         "value": {
@@ -451,7 +479,7 @@
           "type": "string"
         },
         "endpoints": {
-          "description": "role sqli: the app's pages and the queries behind them",
+          "description": "roles sqli, xss, ssti, cmdi: the app's pages and what each does with its parameter",
           "items": {
             "$ref": "#/$defs/Endpoint"
           },
@@ -542,6 +570,7 @@
           "enum": [
             "app",
             "closed",
+            "cmdi",
             "collector",
             "cors",
             "crlf",
@@ -561,7 +590,9 @@
             "service",
             "sqli",
             "ssrf",
-            "unrelated"
+            "ssti",
+            "unrelated",
+            "xss"
           ],
           "type": "string"
         },
@@ -682,7 +713,7 @@
       "type": "string"
     },
     "track": {
-      "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, content, sqli, ports, services, exposure, takeover, secrets, patterns.",
+      "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, content, sqli, xss, ssti, cmdi, ports, services, exposure, takeover, secrets, patterns.",
       "type": "string"
     },
     "truth": {
