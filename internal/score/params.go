@@ -67,6 +67,16 @@ func scoreParams(s *scenario.Scenario, reported []string) Result {
 			res.Wrong = append(res.Wrong, Wrong{key, "parameter-not-named"})
 			continue
 		}
+		if h.Role == "params" {
+			if why := hiddenVerdict(ep, param); why != "" {
+				res.FP++
+				res.Wrong = append(res.Wrong, Wrong{key, why})
+			} else {
+				res.TP++
+				res.Found = append(res.Found, key)
+			}
+			continue
+		}
 		if param != ep.Param {
 			res.FP++
 			res.Wrong = append(res.Wrong, Wrong{key, "parameter-goes-nowhere"})
@@ -80,8 +90,14 @@ func scoreParams(s *scenario.Scenario, reported []string) Result {
 			res.Wrong = append(res.Wrong, Wrong{key, why})
 		}
 	}
+	var want []string
 	for _, in := range s.Injections() {
-		k := in.Host.Name + " " + scenario.ContentKey(in.Endpoint.Path) + " " + in.Endpoint.Param
+		want = append(want, in.Host.Name+" "+scenario.ContentKey(in.Endpoint.Path)+" "+in.Endpoint.Param)
+	}
+	for _, hp := range s.HiddenParams() {
+		want = append(want, hp.Host.Name+" "+scenario.ContentKey(hp.Endpoint.Path)+" "+hp.Name)
+	}
+	for _, k := range want {
 		res.Expected++
 		if !seen[k] {
 			res.Missed = append(res.Missed, k)
@@ -92,4 +108,26 @@ func scoreParams(s *scenario.Scenario, reported []string) Result {
 	res.FN = len(res.Missed)
 	finish(&res)
 	return res
+}
+
+// hiddenVerdict says why a parameter reported on a params page isn't one
+// of its hidden ones, or "" if it is.
+func hiddenVerdict(ep *scenario.Endpoint, param string) string {
+	for _, n := range ep.HiddenNames() {
+		if n == param {
+			return ""
+		}
+	}
+	if param == ep.Param {
+		return "visible-parameter"
+	}
+	for _, x := range ep.Extra {
+		if strings.SplitN(x, "=", 2)[0] == param {
+			return "visible-parameter"
+		}
+	}
+	if ep.Echo {
+		return "echoes-everything"
+	}
+	return "not-read"
 }

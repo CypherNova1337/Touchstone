@@ -163,6 +163,10 @@ func cmdList(args []string) error {
 			fmt.Printf("%-28s %-8s %3d open  on %2d hosts        %s\n", s.ID, s.Track, len(s.OpenPorts()), len(s.CandidateHosts()), s.Title)
 			continue
 		}
+		if s.Track == "params" {
+			fmt.Printf("%-28s %-8s %2d hidden on %2d pages          %s\n", s.ID, s.Track, len(s.HiddenParams()), len(s.EndpointURLs()), s.Title)
+			continue
+		}
 		if scenario.AppRoles[s.Track] {
 			fmt.Printf("%-28s %-8s %2d injectable of %2d pages     %s\n", s.ID, s.Track, len(s.Injections()), len(s.EndpointURLs()), s.Title)
 			continue
@@ -259,6 +263,9 @@ func cmdTruth(args []string) error {
 				tag := "INJECTABLE"
 				if ok, why := e.Verdict(h.Role); !ok {
 					tag = why
+				}
+				if h.Role == "params" {
+					tag = "hidden: " + strings.Join(e.HiddenNames(), " ")
 				}
 				fmt.Printf("%-18s %-14s %-6s %-22s %s\n", h.Hostname, e.Path, e.Param, tag, strings.Join(pageTraits(h.Role, e), ", "))
 			}
@@ -796,6 +803,21 @@ func pageTraits(role string, e scenario.Endpoint) []string {
 		how = append(how, e.Engine, "show "+or(e.Show, "page"), "errors "+or(e.Errors, "none"))
 	case "cmdi":
 		how = append(how, "runs "+e.Command, "show "+or(e.Show, "output"), "filter "+or(e.Filter, "none"))
+	case "lfi":
+		how = append(how, "reads "+e.Base+"{}"+e.Suffix, or(e.Engine, "plain"), "filter "+or(e.Filter, "none"), "errors "+or(e.Errors, "none"))
+		if e.Decode {
+			how = append(how, "decodes twice")
+		}
+	case "redir":
+		how = append(how, "by "+or(e.Redirect, "header"), "check "+or(e.Filter, "none"))
+	case "params":
+		how = append(how, e.Hidden...)
+		if e.Echo {
+			how = append(how, "echoes every parameter")
+		}
+		if e.Noise {
+			how = append(how, "random token")
+		}
 	}
 	return how
 }

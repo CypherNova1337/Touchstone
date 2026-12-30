@@ -59,6 +59,12 @@ func (s *Server) serveApp(w http.ResponseWriter, r *http.Request) {
 		s.serveXSS(w, r, e)
 	case "ssti", "cmdi":
 		s.proxyApp(w, r)
+	case "lfi":
+		s.serveLFI(w, r, e)
+	case "redir":
+		s.serveRedir(w, r, e)
+	case "params":
+		s.serveParams(w, r, e)
 	default:
 		s.serveSQLi(w, r, e)
 	}

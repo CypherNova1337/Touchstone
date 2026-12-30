@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: params/basic
+track: params
+title: "An order page with a debug switch."
+description: >
+  The order page shows an order by id and also reads debug, which adds a
+  block of internals, and format, which sets a response header. The help
+  page reads nothing but its topic.
+seed: 70101
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: params
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/order", param: "id", value: "1042", hidden: ["debug content", "format header"]}
+        - {path: "/help", param: "topic", value: "returns"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/order?id=1042&debug=1", via: "shop", contains: "queries: 3"}
+  - {url: "http://shop.shop.test/order?id=1042&format=1", via: "shop", expect_header: "X-Format: enabled"}
+  - {url: "http://shop.shop.test/help?topic=returns&debug=1", via: "shop", missing: "queries: 3"}

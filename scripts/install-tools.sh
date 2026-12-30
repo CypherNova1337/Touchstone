@@ -21,6 +21,7 @@ go install github.com/zricethezav/gitleaks/v8@v8.30.1
 go install github.com/ffuf/ffuf/v2@v2.3.0
 go install github.com/OJ/gobuster/v3@v3.8.2
 go install github.com/Emoe/kxss@acb2dc76e84077d2e529f6c488269c32c5e2b07a
+go install github.com/CypherNova1337/paramvoid@aae6c6f2769f7af64a9e27443f44f4587fc09ebf
 
 if [ ! -x "$BIN/massdns" ]; then
   tmp=$(mktemp -d)
@@ -66,12 +67,16 @@ fetch https://github.com/CypherNova1337/SmartSQL 94da0138b47dd3f0bc33ad13f462f43
 fetch https://github.com/r0oth3x49/ghauri 18e367781caca5f9783a242f34aa90164edc902a "$BIN/ghauri"
 fetch https://github.com/vladko312/SSTImap 1c27fdb4a4cc7d55b66fc0e16937ee7de7047490 "$BIN/sstimap"
 fetch https://github.com/commixproject/commix fb90bfa44c64bd8ccf3bcb5262b15e68a8ff1422 "$BIN/commix"
+fetch https://github.com/CypherNova1337/LFI-Machine 1d24941980944bee9c8a991291672660a8cc9ced "$BIN/lfimachine"
+fetch https://github.com/s0md3v/Arjun 1b11c3574e1e173b47990e7d914f0c183986ec32 "$BIN/arjun"
 fetch https://github.com/CypherNova1337/GF_Patterns 77813fcf61fda6ac0ddf7c5ec72a1955152bbb02 "$BIN/gf-cyphernova"
 fetch https://github.com/1ndianl33t/Gf-Patterns f686f06ae647726578920084c894100d702496cc "$BIN/gf-1ndianl33t"
 fetch https://github.com/tomnomnom/gf dcd4c361f9f5ba302294ed38b8ce278e8ba69006 "$BIN/gf-src"
 fetch https://github.com/projectdiscovery/nuclei-templates e7a2f7f0267cc447568b0463bf398a85685e6793 "$BIN/nuclei-templates"
 cp scripts/gfgrep.py "$BIN/gfgrep.py"
 cp scripts/jsonfields.py "$BIN/jsonfields.py"
+cp scripts/answers.py "$BIN/answers.py"
+cp scripts/redirectcheck.py "$BIN/redirectcheck.py"
 
 # feroxbuster is a Rust tool; its release binary is checked against a pinned hash.
 if [ ! -e "$BIN/feroxbuster" ]; then
@@ -109,5 +114,16 @@ fi
 python3 -m pip install --quiet --target "$BIN/pylib" --upgrade --require-hashes --no-deps \
   --python-version 3.12 --implementation cp --only-binary=:all: --platform manylinux2014_x86_64 \
   -r scripts/python-requirements.txt
+
+# Arjun's ratelimit is published only as source; it's three Python files,
+# taken from the pinned tarball.
+if [ ! -e "$BIN/pylib/ratelimit" ]; then
+  tmp=$(mktemp -d)
+  curl -fsSL -o "$tmp/r.tgz" https://files.pythonhosted.org/packages/ab/38/ff60c8fc9e002d50d48822cc5095deb8ebbc5f91a6b8fdd9731c87a147c9/ratelimit-2.2.1.tar.gz
+  echo "af8a9b64b821529aca09ebaf6d8d279100d766f19e90b5059ac6a718ca6dee42  $tmp/r.tgz" | sha256sum -c --quiet -
+  tar -xzf "$tmp/r.tgz" -C "$tmp"
+  cp -r "$tmp/ratelimit-2.2.1/ratelimit" "$BIN/pylib/ratelimit"
+  rm -rf "$tmp"
+fi
 
 ls -1 "$BIN"

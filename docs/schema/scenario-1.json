@@ -3,6 +3,10 @@
     "Endpoint": {
       "additionalProperties": false,
       "properties": {
+        "base": {
+          "description": "directory the value is appended to, \"/var/www/html/pages/\"; empty for the value alone",
+          "type": "string"
+        },
         "command": {
           "description": "a shell command with {} where the parameter goes",
           "type": "string"
@@ -10,6 +14,14 @@
         "context": {
           "description": "where the value lands: html, attr, attr-single, attr-unquoted, script, href, textarea, comment",
           "type": "string"
+        },
+        "decode": {
+          "description": "the app URL-decodes the value a second time",
+          "type": "boolean"
+        },
+        "echo": {
+          "description": "the page prints every query parameter back, whatever its name",
+          "type": "boolean"
         },
         "engine": {
           "description": "jinja2, mako or tornado",
@@ -31,8 +43,19 @@
           "type": "array"
         },
         "filter": {
-          "description": "none, basic (refuses ; & |) or allowlist (letters, digits, . _ / - only)",
+          "description": "cmdi: none, basic, allowlist; lfi: none, strip, reject, basename, allowlist; redir: none, slash, contains, suffix, relative, allowlist, fixed",
           "type": "string"
+        },
+        "hidden": {
+          "description": "parameters the page reads but never shows, \"debug content\"; effects: reflect, content, status, header, redirect",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "noise": {
+          "description": "the page carries a random token, so no two responses are alike",
+          "type": "boolean"
         },
         "param": {
           "description": "the parameter the page uses",
@@ -46,6 +69,10 @@
           "description": "a SELECT with {} where the parameter goes",
           "type": "string"
         },
+        "redirect": {
+          "description": "how the page sends you on: header (302), meta (refresh) or js",
+          "type": "string"
+        },
         "reject_quotes": {
           "description": "refuse values with quotes or backslashes",
           "type": "boolean"
@@ -56,6 +83,10 @@
         },
         "show": {
           "description": "sqli: rows, exists or none; ssti: page or none; cmdi: output, exit or none",
+          "type": "string"
+        },
+        "suffix": {
+          "description": "appended after the value, \".php\"",
           "type": "string"
         },
         "template": {
@@ -580,11 +611,14 @@
             "default",
             "front",
             "hbh",
+            "lfi",
             "lookalike",
             "open-redirect",
             "origin",
+            "params",
             "ports",
             "quote",
+            "redir",
             "redirect",
             "reflect",
             "service",
@@ -713,7 +747,7 @@
       "type": "string"
     },
     "track": {
-      "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, content, sqli, xss, ssti, cmdi, ports, services, exposure, takeover, secrets, patterns.",
+      "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, content, sqli, xss, ssti, lfi, redir, params, cmdi, ports, services, exposure, takeover, secrets, patterns.",
       "type": "string"
     },
     "truth": {

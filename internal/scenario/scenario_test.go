@@ -529,3 +529,46 @@ func TestAppEndpointValidation(t *testing.T) {
 		t.Error("refusing ; & | still leaves $() and newlines")
 	}
 }
+
+func TestLFIRedirParamsTruth(t *testing.T) {
+	for _, c := range []struct {
+		role string
+		e    Endpoint
+		want bool
+		why  string
+	}{
+		{"lfi", Endpoint{Base: "/srv/docs/"}, true, ""},
+		{"lfi", Endpoint{Base: "/srv/docs/", Filter: "strip"}, true, ""},
+		{"lfi", Endpoint{Base: "/srv/docs/", Filter: "reject"}, false, "rejects-traversal"},
+		{"lfi", Endpoint{Filter: "reject"}, true, ""},
+		{"lfi", Endpoint{Base: "/srv/docs/", Filter: "reject", Decode: true}, true, ""},
+		{"lfi", Endpoint{Base: "/srv/docs/", Filter: "basename"}, false, "basename"},
+		{"redir", Endpoint{Filter: "slash"}, true, ""},
+		{"redir", Endpoint{Filter: "suffix"}, true, ""},
+		{"redir", Endpoint{Filter: "relative"}, false, "redirects-on-site"},
+		{"redir", Endpoint{Filter: "fixed"}, false, "redirects-on-site"},
+		{"params", Endpoint{Hidden: []string{"debug content"}}, false, "visible-parameter"},
+	} {
+		ok, why := c.e.Verdict(c.role)
+		if ok != c.want || why != c.why {
+			t.Errorf("%s %+v: got %v %q, want %v %q", c.role, c.e, ok, why, c.want, c.why)
+		}
+	}
+	for name, c := range map[string]struct {
+		role string
+		e    Endpoint
+	}{
+		"relative base":      {"lfi", Endpoint{Path: "/d", Param: "f", Base: "srv/docs/"}},
+		"base with ..":       {"lfi", Endpoint{Path: "/d", Param: "f", Base: "/srv/../etc/"}},
+		"suffix with slash":  {"lfi", Endpoint{Path: "/d", Param: "f", Suffix: "/x"}},
+		"unknown redirect":   {"redir", Endpoint{Path: "/r", Param: "u", Redirect: "pigeon"}},
+		"hidden is visible":  {"params", Endpoint{Path: "/p", Param: "id", Hidden: []string{"id content"}}},
+		"hidden no effect":   {"params", Endpoint{Path: "/p", Param: "id", Hidden: []string{"debug"}}},
+		"hidden bad effect":  {"params", Endpoint{Path: "/p", Param: "id", Hidden: []string{"debug explode"}}},
+		"hidden is an extra": {"params", Endpoint{Path: "/p", Param: "id", Extra: []string{"page=1"}, Hidden: []string{"page reflect"}}},
+	} {
+		if c.e.validate(c.role) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}

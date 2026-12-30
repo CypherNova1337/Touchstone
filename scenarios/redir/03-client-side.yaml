@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: redir/client-side
+track: redir
+title: "Redirects in the page instead of the headers."
+description: >
+  A meta refresh and a script that set the location from the URL: no
+  Location header to look at. A third uses a meta refresh with a proper
+  relative-path check, and a fourth a script behind a slash check.
+seed: 60103
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: redir
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/bounce", param: "u", value: "/sale", redirect: "meta"}
+        - {path: "/r", param: "dest", value: "/sale", redirect: "js"}
+        - {path: "/m", param: "u", value: "/sale", redirect: "meta", filter: "relative"}
+        - {path: "/j", param: "dest", value: "/sale", redirect: "js", filter: "slash"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/bounce?u=https://evil.test/", via: "shop", contains: "url=https://evil.test/"}
+  - {url: "http://shop.shop.test/r?dest=https://evil.test/", via: "shop", contains: "window.location = \"https://evil.test/\""}
+  - {url: "http://shop.shop.test/m?u=https://evil.test/", via: "shop", contains: "url=/\""}

@@ -109,6 +109,9 @@ func TestScenariosSelfTest(t *testing.T) {
 					all = append(all, u+" "+strings.SplitN(kv, "=", 2)[0])
 				}
 			}
+			for _, hp := range s.HiddenParams() {
+				all = append(all, "http://"+hp.Host.Hostname+hp.Endpoint.Path+" "+hp.Name)
+			}
 			got := score.Score(s, nil, all)
 			if got.Expected == 0 || got.TP != got.Expected || got.FP == 0 {
 				t.Errorf("%s: reporting every page gives %d of %d with %d wrong", s.ID, got.TP, got.Expected, got.FP)

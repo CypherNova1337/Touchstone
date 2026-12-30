@@ -37,6 +37,7 @@ type Stats struct {
 }
 
 type Server struct {
+	seed     int64
 	app      http.Handler // ssti and cmdi: the sandboxed app behind a Unix socket
 	dbAddr   string
 	dbOnce   sync.Once
@@ -70,6 +71,7 @@ func New(s *scenario.Scenario, h scenario.WebHost) *Server {
 	cd, _ := time.ParseDuration(h.CallbackDelay)
 	srv := &Server{
 		cfg:           h,
+		seed:          s.Seed,
 		site:          s.World.Site.Name,
 		domain:        s.Input.Domain,
 		dyn:           s.World.Site.Dynamic,
@@ -310,7 +312,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch s.cfg.Role {
-	case "sqli", "xss", "ssti", "cmdi":
+	case "sqli", "xss", "ssti", "cmdi", "lfi", "redir", "params":
 		s.serveApp(w, r)
 		return
 	case "service":

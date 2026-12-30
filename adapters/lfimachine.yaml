@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: lfimachine
+version: 1d24941 (LFI-Machine)
+homepage: https://github.com/CypherNova1337/LFI-Machine
+tracks: [lfi]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: Defaults on every target URL; each parameter with a finding in its JSON report counts.
+run: >
+  n=0; for u in $(cat {targets}); do n=$((n+1));
+  PYTHONPATH={tools}/lfimachine:{tools}/pylib python3 -m lfimachine -u "$u" --no-banner --no-progress --no-color -q --json {out}/r$n.json > /dev/null 2>&1; done;
+  python3 {tools}/answers.py lfimachine {out}/r*.json > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 40m

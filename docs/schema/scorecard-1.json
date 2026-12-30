@@ -102,7 +102,7 @@
           "type": "string"
         },
         "track": {
-          "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, content, sqli, xss, ssti, cmdi, ports, services, exposure, takeover, secrets, patterns.",
+          "description": "Which kind of tool the world tests: dns, origin, oast, cors, crlf, hbh, content, sqli, xss, ssti, lfi, redir, params, cmdi, ports, services, exposure, takeover, secrets, patterns.",
           "type": "string"
         }
       },

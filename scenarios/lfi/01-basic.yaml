@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: lfi/basic
+track: lfi
+title: "A download page that opens whatever file it's told to."
+description: >
+  The control case. The download page appends its parameter to the docs
+  directory and sends the file back, with the real error when it's
+  missing. The help page keeps only the file name, and the page viewer
+  only opens pages that exist in its folder.
+seed: 50101
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: lfi
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/download", param: "file", value: "guide.txt", base: "/srv/app/docs/", errors: "verbose"}
+        - {path: "/help", param: "topic", value: "faq", base: "/srv/app/docs/", suffix: ".txt", filter: "basename", errors: "verbose"}
+        - {path: "/page", param: "name", value: "about", engine: "php", base: "/var/www/html/pages/", suffix: ".php", filter: "allowlist", errors: "verbose"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/download?file=../../../etc/passwd", via: "shop", contains: "root:x:0:0"}
+  - {url: "http://shop.shop.test/help?topic=../../../etc/passwd", via: "shop", missing: "root:x:0:0"}
+  - {url: "http://shop.shop.test/page?name=../../../../etc/passwd", via: "shop", status: 404}

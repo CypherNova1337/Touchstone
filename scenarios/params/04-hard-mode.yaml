@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: params/hard-mode
+track: params
+title: "Hidden parameters across two apps, under echo and noise."
+description: >
+  A shop and an internal dashboard: debug and test switches, a source
+  viewer, a mode that redirects, next to echoing and noisy pages and pages
+  that read nothing at all.
+seed: 70104
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+        - {name: dash, type: A, value: "@dash"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: params
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/cart", param: "id", value: "77", hidden: ["test content"], extra: ["step=2"]}
+        - {path: "/list", param: "cat", value: "footwear", echo: true, noise: true, hidden: ["view reflect"]}
+        - {path: "/item", param: "id", value: "9"}
+    - name: dash
+      ip: 10.77.0.21
+      role: params
+      hostname: dash.shop.test
+      endpoints:
+        - {path: "/report", param: "month", value: "jan", hidden: ["source content", "mode redirect"]}
+        - {path: "/status", param: "svc", value: "api", noise: true, hidden: ["trace header"]}
+        - {path: "/users", param: "page", value: "1", hidden: ["dev status", "hidden reflect"]}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://dash.shop.test/report?month=jan&mode=1", via: "dash", status: 302}

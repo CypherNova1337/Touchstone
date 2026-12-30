@@ -190,7 +190,20 @@ type Endpoint struct {
 
 	// cmdi
 	Command string `yaml:"command"` // a shell command with {} where the parameter goes
-	Filter  string `yaml:"filter"`  // none, basic (refuses ; & |) or allowlist (letters, digits, . _ / - only)
+	Filter  string `yaml:"filter"`  // cmdi: none, basic, allowlist; lfi: none, strip, reject, basename, allowlist; redir: none, slash, contains, suffix, relative, allowlist, fixed
+
+	// lfi
+	Base   string `yaml:"base"`   // directory the value is appended to, "/var/www/html/pages/"; empty for the value alone
+	Suffix string `yaml:"suffix"` // appended after the value, ".php"
+	Decode bool   `yaml:"decode"` // the app URL-decodes the value a second time
+
+	// redir
+	Redirect string `yaml:"redirect"` // how the page sends you on: header (302), meta (refresh) or js
+
+	// params
+	Hidden []string `yaml:"hidden"` // parameters the page reads but never shows, "debug content"; effects: reflect, content, status, header, redirect
+	Echo   bool     `yaml:"echo"`   // the page prints every query parameter back, whatever its name
+	Noise  bool     `yaml:"noise"`  // the page carries a random token, so no two responses are alike
 }
 
 // StringContext reports whether the parameter sits inside quotes.
@@ -228,8 +241,56 @@ func (e Endpoint) Verdict(role string) (bool, string) {
 		case e.Filter == "allowlist":
 			return false, "allowlist"
 		}
+	case "lfi":
+		switch {
+		case e.Filter == "basename" || e.Filter == "allowlist":
+			return false, e.Filter
+		case e.Filter == "reject" && e.Base != "" && !e.Decode:
+			return false, "rejects-traversal"
+		}
+	case "redir":
+		switch e.Filter {
+		case "relative", "allowlist", "fixed":
+			return false, "redirects-on-site"
+		}
+	case "params":
+		return false, "visible-parameter"
 	}
 	return true, ""
+}
+
+// HiddenNames are the hidden parameters a params page reads.
+func (e Endpoint) HiddenNames() []string {
+	var out []string
+	for _, h := range e.Hidden {
+		out = append(out, strings.Fields(h)[0])
+	}
+	return out
+}
+
+// Hidden is one parameter a page reads without showing it.
+type Hidden struct {
+	Host     WebHost
+	Endpoint Endpoint
+	Name     string
+	Effect   string
+}
+
+// HiddenParams lists every hidden parameter in a params world.
+func (s *Scenario) HiddenParams() []Hidden {
+	var out []Hidden
+	for _, h := range s.World.Hosts {
+		if h.Role != "params" {
+			continue
+		}
+		for _, e := range h.Endpoints {
+			for _, x := range e.Hidden {
+				f := strings.Fields(x)
+				out = append(out, Hidden{h, e, f[0], f[1]})
+			}
+		}
+	}
+	return out
 }
 
 // xssBreaksOut reports whether a value can start script from where it
@@ -309,6 +370,41 @@ func (e Endpoint) validate(role string) error {
 		return nil
 	}
 	switch role {
+	case "lfi":
+		if err := oneOf("engine", e.Engine, "", "php", "plain"); err != nil {
+			return err
+		}
+		if e.Base != "" && (!strings.HasPrefix(e.Base, "/") || !strings.HasSuffix(e.Base, "/") || strings.Contains(e.Base, "..")) {
+			return fmt.Errorf("endpoint %s: base must be an absolute directory ending in /", e.Path)
+		}
+		if len(e.Suffix) > 8 || strings.ContainsAny(e.Suffix, "/\x00") {
+			return fmt.Errorf("endpoint %s: suffix must be a short extension", e.Path)
+		}
+		if err := oneOf("errors", e.Errors, "", "verbose", "generic", "none"); err != nil {
+			return err
+		}
+		return oneOf("filter", e.Filter, "", "none", "strip", "reject", "basename", "allowlist")
+	case "redir":
+		if err := oneOf("redirect", e.Redirect, "", "header", "meta", "js"); err != nil {
+			return err
+		}
+		return oneOf("filter", e.Filter, "", "none", "slash", "contains", "suffix", "relative", "allowlist", "fixed")
+	case "params":
+		seen := map[string]bool{e.Param: true}
+		for _, x := range e.Extra {
+			seen[strings.SplitN(x, "=", 2)[0]] = true
+		}
+		for _, h := range e.Hidden {
+			f := strings.Fields(h)
+			if len(f) != 2 || !paramNameRe.MatchString(f[0]) || seen[f[0]] {
+				return fmt.Errorf("endpoint %s: hidden %q must be a new parameter name and an effect", e.Path, h)
+			}
+			if err := oneOf("hidden effect", f[1], "", "reflect", "content", "status", "header", "redirect"); err != nil || f[1] == "" {
+				return fmt.Errorf("endpoint %s: hidden %q: effect must be reflect, content, status, header or redirect", e.Path, h)
+			}
+			seen[f[0]] = true
+		}
+		return nil
 	case "xss":
 		if !xssContexts[e.Context] {
 			return fmt.Errorf("endpoint %s: context must be html, attr, attr-single, attr-unquoted, script, href, textarea or comment", e.Path)
@@ -364,7 +460,7 @@ func (e Endpoint) validate(role string) error {
 
 // AppRoles are the roles whose hosts are apps with endpoints, each named
 // after the track that grades it.
-var AppRoles = map[string]bool{"sqli": true, "xss": true, "ssti": true, "cmdi": true}
+var AppRoles = map[string]bool{"sqli": true, "xss": true, "ssti": true, "cmdi": true, "lfi": true, "redir": true, "params": true}
 
 // Injection is one injectable parameter in the world.
 type Injection struct {
@@ -509,7 +605,7 @@ var corsPolicies = map[string]bool{"strict": true, "wildcard": true}
 var webRoles = map[string]bool{"front": true, "origin": true, "lookalike": true, "unrelated": true,
 	"redirect": true, "default": true, "closed": true, "dead": true,
 	"collector": true, "ssrf": true, "reflect": true, "open-redirect": true, "app": true, "service": true, "quote": true, "ports": true,
-	"database": true, "sqli": true, "xss": true, "ssti": true, "cmdi": true,
+	"database": true, "sqli": true, "xss": true, "ssti": true, "cmdi": true, "lfi": true, "redir": true, "params": true,
 	"cors": true, "crlf": true, "crlf-safe": true, "hbh": true}
 
 var injectRe = regexp.MustCompile(`^(header:[A-Za-z0-9-]{1,64}|param:[A-Za-z0-9_.-]{1,64}|path)$`)
@@ -1155,7 +1251,7 @@ func (s *Scenario) expected(h WebHost) bool {
 		return h.Role == "crlf"
 	case "hbh":
 		return h.Role == "hbh"
-	case "exposure", "takeover", "content", "ports", "services", "sqli", "xss", "ssti", "cmdi":
+	case "exposure", "takeover", "content", "ports", "services", "sqli", "xss", "ssti", "cmdi", "lfi", "redir", "params":
 		return false // graded per path, name, port or parameter, not per host
 	}
 	return h.Role == "origin"
@@ -1251,7 +1347,7 @@ func Abs(rel, domain string) string {
 // reduced to a hostname.
 func (s *Scenario) RawAnswers() bool {
 	switch s.Track {
-	case "exposure", "content", "ports", "services", "sqli", "xss", "ssti", "cmdi":
+	case "exposure", "content", "ports", "services", "sqli", "xss", "ssti", "cmdi", "lfi", "redir", "params":
 		return true
 	}
 	return len(s.World.Files) > 0 || s.World.Corpus != nil

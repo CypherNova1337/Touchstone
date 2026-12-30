@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: params/effects
+track: params
+title: "Hidden switches that change the status, the page or the headers."
+description: >
+  admin returns 403, mode sends you to the login page, lang prints its
+  value, and verbose adds a header. Each only shows when it's set.
+seed: 70102
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: params
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/account", param: "user", value: "ava11", hidden: ["admin status", "mode redirect"]}
+        - {path: "/product", param: "id", value: "5", hidden: ["lang reflect", "verbose header"]}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/account?user=ava11&admin=1", via: "shop", status: 403}
+  - {url: "http://shop.shop.test/account?user=ava11&mode=1", via: "shop", status: 302}
+  - {url: "http://shop.shop.test/product?id=5&lang=xyz", via: "shop", contains: "lang: xyz"}

@@ -136,7 +136,7 @@ func (m matcher) explain(answer string, missed bool, reason string) Item {
 		return m.exposure(it, missed)
 	case "ports", "services":
 		return m.port(it, missed)
-	case "sqli", "xss", "ssti", "cmdi":
+	case "sqli", "xss", "ssti", "cmdi", "lfi", "redir", "params":
 		return m.param(it, missed)
 	case "takeover":
 		return m.takeover(m.byName(it, missed, true), missed)
@@ -196,6 +196,18 @@ func (m matcher) param(it Item, missed bool) Item {
 		it.Verdict = fmt.Sprintf("reported it after %d requests, but %s is passed to the template as a variable, not written into it", n, param)
 	case it.Reason == "quoted-for-shell":
 		it.Verdict = fmt.Sprintf("reported it after %d requests, but %s is shell-quoted before the command runs", n, param)
+	case it.Reason == "visible-parameter":
+		it.Verdict = param + " is already in the URL the tool was given; it isn't hidden"
+	case it.Reason == "echoes-everything":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page prints every parameter back, whatever its name", n)
+	case it.Reason == "not-read":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page never reads %s", n, param)
+	case it.Reason == "rejects-traversal":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page refuses .. and the value is appended to a directory", n)
+	case it.Reason == "basename":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page keeps only the file name", n)
+	case it.Reason == "redirects-on-site":
+		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page only ever sends you somewhere on the site", n)
 	case it.Reason == "allowlist":
 		it.Verdict = fmt.Sprintf("reported it after %d requests, but the page only accepts letters, digits and . _ / -", n)
 	default:

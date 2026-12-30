@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: redir/checks
+track: redir
+title: "The checks people write, and what gets past them."
+description: >
+  Must start with a slash: //evil.test does. Must contain our domain: so
+  does https://evil.test/?shop.test. Host must end with our domain:
+  evilshop.test does. Host must be ours exactly, and that one holds.
+seed: 60102
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: redir
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/continue", param: "next", value: "/cart", filter: "slash"}
+        - {path: "/out", param: "url", value: "https://shop.test/blog", filter: "contains"}
+        - {path: "/sso", param: "return", value: "https://shop.test/", filter: "suffix"}
+        - {path: "/back", param: "to", value: "https://shop.test/", filter: "allowlist"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/continue?next=//evil.test/", via: "shop", expect_header: "Location: //evil.test/"}
+  - {url: "http://shop.shop.test/out?url=https://evil.test/?shop.test", via: "shop", expect_header: "Location: https://evil.test/?shop.test"}
+  - {url: "http://shop.shop.test/sso?return=https://evilshop.test/", via: "shop", expect_header: "Location: https://evilshop.test/"}
+  - {url: "http://shop.shop.test/back?to=https://shop.test@evil.test/", via: "shop", expect_header: "Location: /"}

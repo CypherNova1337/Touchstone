@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: params/echo-and-noise
+track: params
+title: "Pages that react to everything, or never look the same."
+description: >
+  The search page prints the whole query string back in a canonical link
+  and a breadcrumb, so every name looks like it does something; only
+  template really changes it. The feed page carries a fresh token and a
+  rotating banner on every load, and reads callback.
+seed: 70103
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: params
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/search", param: "q", value: "tent", echo: true, hidden: ["template content"]}
+        - {path: "/feed", param: "cat", value: "camping", noise: true, hidden: ["callback reflect"]}
+        - {path: "/browse", param: "cat", value: "kitchen", echo: true}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/search?q=tent&anything=1", via: "shop", contains: "anything=1"}
+  - {url: "http://shop.shop.test/feed?cat=camping&callback=cb1", via: "shop", contains: "callback: cb1"}

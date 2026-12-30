@@ -1,4 +1,4 @@
-# Python dependencies of the Python tools (VoidOrigin, NovaLure, webscan, secretscan, Corsy, SmartSQL, ghauri)
+# Python dependencies of the Python tools (VoidOrigin, NovaLure, webscan, secretscan, Corsy, SmartSQL, ghauri, Arjun)
 # for the python:3.12 image, pinned by hash. Regenerate with pip download
 # (cp312, manylinux2014_x86_64) when bumping a version.
 anyio==4.16.0 --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
@@ -24,3 +24,4 @@ filelock==3.16.1 --hash=sha256:2082e5703d51fbf98ea75855d9d5527e33d8ff23099bec374
 requests-file==2.1.0 --hash=sha256:cf270de5a4c5874e84599fc5778303d496c10ae5e870bfa378818f35d21bda5c
 tldextract==5.1.3 --hash=sha256:78de310cc2ca018692de5ddf320f9d6bd7c5cf857d0fd4f2175f0cdf4440ea75
 ua-generator==2.0.5 --hash=sha256:ed7437db60ad1c9a3dfa89e32700a37636944fd7adfccd12013dfbb3b540116f
+dicttoxml==1.7.16 --hash=sha256:8677671496d0d38e66c7179f82a7e9059f94887777955dc71b0ac602ee637c26

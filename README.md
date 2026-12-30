@@ -186,7 +186,7 @@ On macOS, build a linux copy for the range containers and pass it with
 
 ## Scenarios
 
-A hundred and ten worlds ship today in seventeen tracks. `touchstone list` prints
+A hundred and twenty-three worlds ship today in twenty tracks. `touchstone list` prints
 them, and `touchstone truth FILE` prints a DNS world's answer key.
 
 ### DNS: subdomain brute force and permutation
@@ -356,6 +356,30 @@ prove each injection by running code and reading the world's flag.
 | `cmdi/filters` | A `; & \|` blocklist that newlines and `$( )` walk past, and an allowlist that holds |
 | `cmdi/hard-mode` | Every channel and look-alike across two consoles |
 
+### Path traversal, open redirects and hidden parameters
+
+LFI pages read a make-believe filesystem the way `include()` or a file
+download would, behind the filters people write; open redirects go by
+header, meta refresh or script behind the checks people write; and
+parameter discovery has hidden switches next to pages that echo
+everything or never look the same twice.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `lfi/basic` | A download page that opens any file, next to a basename and an allowlist |
+| `lfi/php-include` | PHP `include()`: absolute paths and `php://filter`, and a `.php` suffix only the filter gets past |
+| `lfi/filters` | Strip once, refuse `..`, absolute paths, and decoding twice |
+| `lfi/quiet` | Generic 404s and empty pages instead of errors |
+| `lfi/hard-mode` | Every filter and engine across two apps |
+| `redir/basic` | A login `next=` that goes anywhere, next to a relative-only check and a fixed target |
+| `redir/checks` | Starts-with-slash, contains-our-domain, ends-with-our-domain, and an allowlist that holds |
+| `redir/client-side` | Meta refresh and script redirects, with and without checks |
+| `redir/hard-mode` | Every check and channel across two sites |
+| `params/basic` | A debug switch and a format header on an order page |
+| `params/effects` | Hidden switches that change the status, redirect, reflect or add headers |
+| `params/echo-and-noise` | A page that echoes every parameter, and one with a fresh token on every load |
+| `params/hard-mode` | Hidden parameters across two apps, under echo and noise |
+
 ### Ports and services: what's listening, and what it is
 
 Hosts listen on chosen ports with services that answer like the real
@@ -443,6 +467,12 @@ is real.
 | `sstimap` | [SSTImap](https://github.com/vladko312/SSTImap) 1.4 | defaults |
 | `nuclei-dast-ssti` | nuclei v3.11.1, templates v10.5.4 | `-dast` with the `dast/vulnerabilities/ssti` templates |
 | `commix` | [commix](https://github.com/commixproject/commix) 4.2 | defaults, `--batch` |
+| `lfimachine` | [LFI-Machine](https://github.com/CypherNova1337/LFI-Machine) | defaults, one run per target |
+| `nuclei-dast-lfi` | nuclei v3.11.1, templates v10.5.4 | `-dast` with the `dast/vulnerabilities/lfi` templates |
+| `nuclei-dast-redirect` | nuclei v3.11.1, templates v10.5.4 | `-dast` with the `dast/vulnerabilities/redirect` templates |
+| `location-check` | Python | the naive baseline: each parameter set to an outside URL, checking the Location header |
+| `paramvoid` | [paramvoid](https://github.com/CypherNova1337/paramvoid) | built-in wordlist, every confidence level |
+| `arjun` | [Arjun](https://github.com/s0md3v/Arjun) 2.2.7 | default wordlist |
 | `nuclei-exposure` | nuclei v3.11.1, templates v10.5.4 | every `http/exposures` template, plus server-status and actuator env |
 | `status-200` | curl | the naive baseline: any well-known path that answers 200 |
 | `nuclei-takeover` | nuclei v3.11.1, templates v10.5.4 | every `http/takeovers` template |
@@ -558,7 +588,7 @@ sealed and needs permission to bind port 53.
 - [x] **0.12** Content discovery, port scanning and service detection tracks
 - [x] **0.13** SQL injection on a real database engine
 - [x] **0.14** XSS, template injection and command injection
-- [ ] **0.15** Path traversal, open redirects and parameter discovery
+- [x] **0.15** Path traversal, open redirects and parameter discovery
 - [ ] **0.16** Crawling, endpoint extraction, fingerprinting, JWT and GraphQL
 - [ ] **1.0** Maintainer-reviewed adapters
 

@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: redir/basic
+track: redir
+title: "A login page that sends you wherever next says."
+description: >
+  The control case: after sign-in the login page redirects to next,
+  wherever it points. The logout page only accepts a path on this site,
+  and the go page always sends you to your account.
+seed: 60101
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: redir
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/login", param: "next", value: "/account"}
+        - {path: "/logout", param: "to", value: "/", filter: "relative"}
+        - {path: "/go", param: "url", value: "/home", filter: "fixed"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/login?next=https://evil.test/", via: "shop", status: 302, expect_header: "Location: https://evil.test/"}
+  - {url: "http://shop.shop.test/logout?to=//evil.test/", via: "shop", status: 302, expect_header: "Location: /"}
+  - {url: "http://shop.shop.test/logout?to=/%5Cevil.test", via: "shop", status: 302, expect_header: "Location: /"}

@@ -167,6 +167,12 @@ is injectable is found; anything else is wrong, with a reason:
 | `allowlist` | cmdi | only letters, digits and `. _ / -` are accepted |
 | `parameter-goes-nowhere` | all | one of the page's other parameters |
 | `parameter-not-named` | all | a URL with several parameters, reported without saying which |
+| `rejects-traversal` | lfi | `..` is refused and the value is appended to a directory |
+| `basename` | lfi | only the file name is kept |
+| `redirects-on-site` | redir | the page only ever sends you somewhere on the site |
+| `visible-parameter` | params | the parameter is already in the target URL |
+| `echoes-everything` | params | the page prints every parameter back, whatever its name |
+| `not-read` | params | the page never reads it |
 | `no-such-page` | all | not a page in the world |
 
 ## Metrics

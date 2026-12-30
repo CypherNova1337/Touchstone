@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.15.0
+
+Path traversal, open redirect and parameter discovery tracks:
+
+- `lfi` hosts read `base + value + suffix` from a make-believe
+  filesystem, as a plain file read or as PHP's `include()`, which runs
+  PHP files, prints others, reads source through `php://filter` and
+  refuses remote and `data:` wrappers. Filters strip `../` once, refuse
+  `..`, keep the file name or allow a list; some pages decode the value a
+  second time. Errors are PHP's and Node's own, a generic 404, or
+  nothing. Nothing on the machine running the range is ever read.
+- `redir` hosts redirect by 302, meta refresh or script, behind the
+  checks people write: starts with a slash, contains the domain, host
+  ends with the domain, and ones that hold, including a relative check
+  that knows browsers read `/\` and `/<tab>/` as `//`.
+- `params` hosts read hidden parameters that reflect, add content, change
+  the status, add a header or redirect, next to pages that echo every
+  parameter and pages that are never the same twice.
+- Thirteen worlds, and adapters for LFI-Machine, Arjun, paramvoid,
+  nuclei's LFI and redirect DAST templates, and a plain Location-header
+  check as the baseline.
+
 ## 0.14.1
 
 - SQL worlds' shop data always holds every product word, kind and
