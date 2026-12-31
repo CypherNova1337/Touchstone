@@ -56,7 +56,7 @@ dropped before scoring, so tools don't lose points for formatting.
 Secrets worlds are the exception: each line, or the JSON `field`, is
 kept whole, since the answer is the secret itself. `field` can be a
 dotted path like `evidence.match`. Redacted output such as
-`AKIA…MNOP (len 20)` is matched by its ends and length.
+`AKIA...MNOP (len 20)` is matched by its ends and length.
 
 ## Where the tool runs
 

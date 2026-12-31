@@ -158,6 +158,8 @@ func answers(s *scenario.Scenario) int {
 		return n
 	case s.Track == "content":
 		return len(s.Contents())
+	case s.Track == "params":
+		return len(s.HiddenParams())
 	case scenario.AppRoles[s.Track]:
 		return len(s.Injections())
 	case s.Track == "ports" || s.Track == "services":

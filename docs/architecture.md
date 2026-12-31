@@ -29,7 +29,7 @@ flowchart LR
 
 | Package | What it owns |
 |---|---|
-| `internal/scenario` | The YAML format, seeded labels (`{r0}`–`{r9}`), validation, and moving a world into another subnet |
+| `internal/scenario` | The YAML format, seeded labels (`{r0}`-`{r9}`), validation, and moving a world into another subnet |
 | `internal/zone` | The answer key. Records, RFC 4592 wildcard matching from the closest encloser, CNAME chains, empty non-terminals, and which names are real |
 | `internal/dnsd` | A resolver serving one world over UDP and TCP, with hijacking, packet loss, SERVFAIL, rate limits and forced truncation layered on top |
 | `internal/webd` | Web hosts: generated shops, look-alikes, redirectors, default pages, tarpits, per-host TLS certificates, SSRF targets, CORS policies, raw CRLF responses and hop-by-hop backends |

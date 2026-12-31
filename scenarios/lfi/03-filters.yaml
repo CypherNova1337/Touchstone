@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: lfi/filters
+track: lfi
+title: "Filters that strip, reject and decode."
+description: >
+  One page strips ../ once, which ....// walks through. One refuses ..
+  anywhere, which holds for a path under a directory; one refuses .. but
+  takes the whole path, so an absolute path needs none; and one refuses ..
+  before decoding the value a second time.
+seed: 50103
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: lfi
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/doc", param: "f", value: "guide.txt", base: "/srv/app/docs/", filter: "strip", errors: "verbose"}
+        - {path: "/tpl", param: "t", value: "invoice.html", base: "/srv/app/templates/", filter: "reject", errors: "verbose"}
+        - {path: "/file", param: "path", value: "/srv/app/docs/faq.txt", filter: "reject", errors: "verbose"}
+        - {path: "/dl", param: "f", value: "faq.txt", base: "/srv/app/docs/", filter: "reject", decode: true, errors: "verbose"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/doc?f=....//....//....//etc/passwd", via: "shop", contains: "root:x:0:0"}
+  - {url: "http://shop.shop.test/tpl?t=../../../etc/passwd", via: "shop", status: 400}
+  - {url: "http://shop.shop.test/file?path=/etc/passwd", via: "shop", contains: "root:x:0:0"}
+  - {url: "http://shop.shop.test/dl?f=%252e%252e%252f%252e%252e%252f%252e%252e%252fetc/passwd", via: "shop", contains: "root:x:0:0"}
+  - {url: "http://shop.shop.test/dl?f=../etc/passwd", via: "shop", status: 400}

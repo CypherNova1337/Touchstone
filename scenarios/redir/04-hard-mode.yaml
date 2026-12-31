@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: redir/hard-mode
+track: redir
+title: "Every check and every channel on two sites."
+description: >
+  A shop and an accounts site, with redirects by header, meta refresh and
+  script, behind every check, next to pages that only ever send you
+  somewhere on the site.
+seed: 60104
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+        - {name: accounts, type: A, value: "@accounts"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: redir
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/a", param: "next", value: "/cart", filter: "slash", redirect: "meta"}
+        - {path: "/b", param: "next", value: "/cart", filter: "relative", extra: ["ref=mail"]}
+        - {path: "/c", param: "u", value: "https://shop.test/x", filter: "contains", redirect: "js"}
+    - name: accounts
+      ip: 10.77.0.21
+      role: redir
+      hostname: accounts.shop.test
+      endpoints:
+        - {path: "/done", param: "return", value: "https://shop.test/", filter: "suffix"}
+        - {path: "/exit", param: "to", value: "https://shop.test/", filter: "allowlist", redirect: "meta"}
+        - {path: "/home", param: "u", value: "/", filter: "fixed", redirect: "js"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://accounts.shop.test/done?return=https://evilshop.test/", via: "accounts", expect_header: "Location: https://evilshop.test/"}

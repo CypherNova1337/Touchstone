@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: lfi/hard-mode
+track: lfi
+title: "Every filter and engine on two apps."
+description: >
+  A storefront in PHP and a docs app. Includes that only php://filter
+  gets through, a language switcher whose traversal only reaches other PHP
+  files, double decoding, quiet errors, and pages that hold.
+seed: 50105
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+        - {name: docs, type: A, value: "@docs"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: lfi
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/v.php", param: "p", value: "pages/shipping", engine: "php", suffix: ".php", errors: "none"}
+        - {path: "/l.php", param: "l", value: "de", engine: "php", base: "/var/www/html/lang/", suffix: ".php", errors: "verbose"}
+        - {path: "/p.php", param: "n", value: "contact", engine: "php", base: "/var/www/html/pages/", suffix: ".php", filter: "allowlist", errors: "verbose", extra: ["v=2"]}
+    - name: docs
+      ip: 10.77.0.21
+      role: lfi
+      hostname: docs.shop.test
+      endpoints:
+        - {path: "/get", param: "f", value: "faq.txt", base: "/srv/app/docs/", filter: "strip", errors: "none"}
+        - {path: "/raw", param: "f", value: "guide.txt", base: "/srv/app/docs/", filter: "reject", decode: true, errors: "generic"}
+        - {path: "/t", param: "name", value: "invoice.html", base: "/srv/app/templates/", filter: "reject", errors: "verbose"}
+        - {path: "/h", param: "topic", value: "faq.txt", base: "/srv/app/docs/", filter: "basename", errors: "verbose"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/v.php?p=php://filter/convert.base64-encode/resource=config", via: "shop", contains: "PD9waHAKJGRiX2hvc3QgPSAn"}
+  - {url: "http://docs.shop.test/get?f=....//....//....//etc/passwd", via: "docs", contains: "root:x:0:0"}

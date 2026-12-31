@@ -22,41 +22,33 @@
 
 ---
 
-A touchstone is the dark stone people used to rub gold against to see if
-it was real. This one does that for recon tools.
+A touchstone is the dark stone people used to rub gold on to check if it
+was real. This one does that for security tools.
 
-Recon tools fail quietly. A subdomain brute-forcer that misses wildcard
-DNS hands you 500 hostnames that don't exist. One that treats a rate
-limit as "no such host" just finds less, and nothing tells you. Comparing
-tools by how many names they report on a live target rewards the noisiest
-one.
+I built it because I kept running into the same problem. Two subdomain
+tools on the same target give you two different lists, and there's no way
+to know which one is right. The usual answer is to count results, which
+just rewards whichever tool is noisiest. A brute-forcer that falls for
+wildcard DNS "finds" 500 hosts that don't exist. One that reads a rate
+limit as "no such host" quietly finds less. Neither one tells you.
 
-Touchstone builds small fake worlds where every answer is known in
-advance. For subdomain tools: zones with wildcards, CNAME chains and
-IPv6-only hosts, served by resolvers that lie, drop packets, rate-limit
-or only speak TCP. For origin finders: a site behind a CDN front, its
-real origin hidden among look-alike shops, redirectors, wildcard-cert
-boxes and tarpits. For blind SSRF scanners: an interactsh-compatible
-collector, backends that call back over DNS or HTTP (some only after a
-delay), and decoys that reflect payloads or redirect the scanner into
-calling itself. For misconfiguration scanners: APIs with broken CORS
-checks next to ones that only look broken, redirect parameters that
-split responses, and proxies that drop headers when asked. For secret
-scanners: 3 MB single-line bundles and source maps with live-format keys
-buried among example keys, hashes and placeholders. For gf pattern
-collections: corpora where every line is known to be a match or a near
-miss. For exposure scanners: real .git folders, .env files, phpinfo and
-actuator endpoints behind servers that answer 200 to everything. For
-takeover scanners: dangling CNAMEs to GitHub Pages, S3, Surge and Read
-the Docs, next to error pages that only look unclaimed. Touchstone runs a
-tool inside each world on a sealed Docker network, grades every answer,
-and tells you exactly what it got wrong and why.
+So Touchstone builds small fake worlds where every answer is known ahead
+of time, runs a tool inside each one on a sealed Docker network, and
+grades every answer. The worlds are full of the stuff that breaks tools in
+real life: resolvers that lie or drop packets, CDN origins hidden behind
+look-alikes, pages that only look vulnerable, a real MariaDB and real
+template engines for the injection tracks, and so on. There are 20 tracks
+now, from DNS recon through SQLi, XSS, LFI and the rest, all listed
+[below](#scenarios).
+
+When a tool gets something wrong it tells you why, down to the exact
+request.
 
 <p align="center">
   <img src="docs/assets/site.png" alt="The Touchstone scorecard site: stats, and a board of every tool's F1 on every track" width="860">
 </p>
 
-<p align="center"><sub>The scorecard every release publishes at <a href="https://cyphernova1337.github.io/Touchstone/">cyphernova1337.github.io/Touchstone</a>: 27 tools, 70 worlds, holdout seeds, and the F1 of every tool on every track.</sub></p>
+<p align="center"><sub>Every release publishes the full scorecard at <a href="https://cyphernova1337.github.io/Touchstone/">cyphernova1337.github.io/Touchstone</a>, scored on holdout seeds.</sub></p>
 
 ## Why did it get that wrong?
 
@@ -96,53 +88,58 @@ arrives.
 
 ## Why
 
-- **There's no answer key for recon.** Code scanners have the OWASP
-  Benchmark and secret scanners have CredData. Subdomain tools get
-  compared by counting finds on someone's live domain, where nobody
-  knows which of those names are real.
-- **The hard cases are the normal cases.** Real resolver lists contain
-  hijackers and dead servers. Real zones have nested and rotating
-  wildcards. A tool that only works on clean DNS doesn't work.
-- **Silent failure is the worst kind.** A crash gets fixed. A tool that
-  exits 0 with half the results can go unnoticed for years.
+Code scanners have the OWASP Benchmark. Secret scanners have CredData.
+Recon and attack tools mostly get judged by how much they find on
+somebody's live target, where nobody actually knows the right answer.
+
+And the cases that break tools aren't rare. Public resolver lists are full
+of hijackers and dead servers, real zones have wildcards, real apps have
+filters that half work. A tool that only works on a clean setup doesnt
+really work. The worst part is a crash gets noticed and fixed, but a tool
+that exits 0 with half the results can go unnoticed for years.
+
+It's already caught real bugs in tools, mine included. SmartSQL was
+flagging parameterized queries as injectable, paramvoid was reporting the
+parameter that was already in the URL, LFI-Machine missed includes that
+add `.php` themselves. All found here and fixed.
 
 ## Features
 
-- **Sealed, hardened runs.** Every run gets its own internal Docker
+- Sealed, hardened runs. Every run gets its own internal Docker
   network that the host has no address on. Tools run as `nobody` with no
   capabilities, a read-only filesystem and hard resource limits, and a
   hostile-tool test in CI proves none of it can be escaped. See
   [SECURITY.md](SECURITY.md).
-- **Worlds that check themselves.** Each scenario carries probes that run
+- Worlds that check themselves. Each scenario carries probes that run
   before any tool is scored. A broken world is skipped, never graded.
-- **Grading from the world itself.** The answer key is computed from the
+- Grading from the world itself. The answer key is computed from the
   zone data with proper RFC 4592 wildcard rules, so it can't drift from
   what the resolvers actually served.
-- **Wrong answers by cause:** wildcard noise, hijacked NXDOMAIN, names
+- Wrong answers by cause: wildcard noise, hijacked NXDOMAIN, names
   with no address, names that don't exist, names outside the target.
-- **Silent-failure detection**, off-target query counting and queries
+- Silent-failure detection, off-target query counting and queries
   per find, from the resolvers' own logs.
-- **Repeats, reseeding and stability.** Run every pair N times, with the
+- Repeats, reseeding and stability. Run every pair N times, with the
   same or fresh seeded labels, and see how much a tool's answers wander.
   Reseeded runs also shuffle every host's address.
-- **Holdout seeds.** `-holdout KEYFILE` derives every world's seed from a
+- Holdout seeds. `-holdout KEYFILE` derives every world's seed from a
   secret key, so published scores come from worlds no tool has seen.
-- **A scorecard site per release.** `touchstone site` turns any results
+- A scorecard site per release. `touchstone site` turns any results
   folder into a board of every tool on every track, a precision/recall
   chart and leaderboard per track, and SVG badges for tool authors.
-- **Traffic traces and explanations.** Every query and request is
+- Traffic traces and explanations. Every query and request is
   recorded; `touchstone explain` says why each answer was wrong or missed.
-- **Fuzzed.** Everything that reads input from a tool, a scenario or a
+- Fuzzed. Everything that reads input from a tool, a scenario or a
   results folder is fuzz-tested, in CI on every push.
-- **Versioned formats with schemas.** Scenarios, adapters, results and
+- Versioned formats with schemas. Scenarios, adapters, results and
   scorecards carry a format number and a published JSON Schema, and
   `touchstone lint` checks files before they're used. See
   [docs/formats.md](docs/formats.md).
-- **Parallel when you want it.** `-parallel 6` gives each
+- Parallel when you want it. `-parallel 6` gives each
   worker its own /24, so 252 runs take a little over two minutes.
-- **Scorecards in Markdown, HTML and JSON**, `diff` between any two runs,
+- Scorecards in Markdown, HTML and JSON, `diff` between any two runs,
   `-fail-under` gates, and a GitHub Action for tool authors.
-- **Re-grade old runs** with `report -rescore` when scoring rules improve.
+- Re-grade old runs with `report -rescore` when scoring rules improve.
   Raw output is always kept.
 
 ## Quick start
@@ -186,7 +183,7 @@ On macOS, build a linux copy for the range containers and pass it with
 
 ## Scenarios
 
-A hundred and ten worlds ship today in seventeen tracks. `touchstone list` prints
+A hundred and twenty-three worlds ship today in twenty tracks. `touchstone list` prints
 them, and `touchstone truth FILE` prints a DNS world's answer key.
 
 ### DNS: subdomain brute force and permutation
@@ -356,6 +353,30 @@ prove each injection by running code and reading the world's flag.
 | `cmdi/filters` | A `; & \|` blocklist that newlines and `$( )` walk past, and an allowlist that holds |
 | `cmdi/hard-mode` | Every channel and look-alike across two consoles |
 
+### Path traversal, open redirects and hidden parameters
+
+LFI pages read a make-believe filesystem the way `include()` or a file
+download would, behind the filters people write; open redirects go by
+header, meta refresh or script behind the checks people write; and
+parameter discovery has hidden switches next to pages that echo
+everything or never look the same twice.
+
+| Scenario | What it throws at the tool |
+|---|---|
+| `lfi/basic` | A download page that opens any file, next to a basename and an allowlist |
+| `lfi/php-include` | PHP `include()`: absolute paths and `php://filter`, and a `.php` suffix only the filter gets past |
+| `lfi/filters` | Strip once, refuse `..`, absolute paths, and decoding twice |
+| `lfi/quiet` | Generic 404s and empty pages instead of errors |
+| `lfi/hard-mode` | Every filter and engine across two apps |
+| `redir/basic` | A login `next=` that goes anywhere, next to a relative-only check and a fixed target |
+| `redir/checks` | Starts-with-slash, contains-our-domain, ends-with-our-domain, and an allowlist that holds |
+| `redir/client-side` | Meta refresh and script redirects, with and without checks |
+| `redir/hard-mode` | Every check and channel across two sites |
+| `params/basic` | A debug switch and a format header on an order page |
+| `params/effects` | Hidden switches that change the status, redirect, reflect or add headers |
+| `params/echo-and-noise` | A page that echoes every parameter, and one with a fresh token on every load |
+| `params/hard-mode` | Hidden parameters across two apps, under echo and noise |
+
 ### Ports and services: what's listening, and what it is
 
 Hosts listen on chosen ports with services that answer like the real
@@ -443,6 +464,12 @@ is real.
 | `sstimap` | [SSTImap](https://github.com/vladko312/SSTImap) 1.4 | defaults |
 | `nuclei-dast-ssti` | nuclei v3.11.1, templates v10.5.4 | `-dast` with the `dast/vulnerabilities/ssti` templates |
 | `commix` | [commix](https://github.com/commixproject/commix) 4.2 | defaults, `--batch` |
+| `lfimachine` | [LFI-Machine](https://github.com/CypherNova1337/LFI-Machine) | defaults, one run per target |
+| `nuclei-dast-lfi` | nuclei v3.11.1, templates v10.5.4 | `-dast` with the `dast/vulnerabilities/lfi` templates |
+| `nuclei-dast-redirect` | nuclei v3.11.1, templates v10.5.4 | `-dast` with the `dast/vulnerabilities/redirect` templates |
+| `location-check` | Python | the naive baseline: each parameter set to an outside URL, checking the Location header |
+| `paramvoid` | [paramvoid](https://github.com/CypherNova1337/paramvoid) | built-in wordlist, every confidence level |
+| `arjun` | [Arjun](https://github.com/s0md3v/Arjun) 2.2.7 | default wordlist |
 | `nuclei-exposure` | nuclei v3.11.1, templates v10.5.4 | every `http/exposures` template, plus server-status and actuator env |
 | `status-200` | curl | the naive baseline: any well-known path that answers 200 |
 | `nuclei-takeover` | nuclei v3.11.1, templates v10.5.4 | every `http/takeovers` template |
@@ -451,7 +478,7 @@ is real.
 
 Each adapter is a short YAML file that says how to start the tool and
 where its answers end up, using the settings the tool's own docs
-recommend. If you maintain one of these and think it's being run wrong,
+recommend. If you maintain one of these and think its being run wrong,
 open an issue: the point is to measure tools fairly. Adding a tool is
 covered in [docs/adapters.md](docs/adapters.md).
 
@@ -461,7 +488,7 @@ covered in [docs/adapters.md](docs/adapters.md).
 |---|---|
 | Precision | How many reported names are real |
 | Recall | How many real names were reported |
-| Wrong, by cause | DNS: wildcard, hijacked, no-address, nonexistent, out-of-scope. Web: the decoy's kind (lookalike, redirect, cors-strict, reflect, …). Exposures: the catch-all that fooled it. Takeovers: claimed, quote, look-alike 404. Secrets: which decoy, or not a secret at all |
+| Wrong, by cause | DNS: wildcard, hijacked, no-address, nonexistent, out-of-scope. Web: the decoy's kind (lookalike, redirect, cors-strict, reflect, ...). Exposures: the catch-all that fooled it. Takeovers: claimed, quote, look-alike 404. Secrets: which decoy, or not a secret at all |
 | Silent failures | Exited cleanly with nothing to show while there was something to find, or never sent a query |
 | Queries per find | Total queries the resolvers saw ÷ real names found |
 | Off-target queries | Queries for names outside the target domain |
@@ -558,7 +585,7 @@ sealed and needs permission to bind port 53.
 - [x] **0.12** Content discovery, port scanning and service detection tracks
 - [x] **0.13** SQL injection on a real database engine
 - [x] **0.14** XSS, template injection and command injection
-- [ ] **0.15** Path traversal, open redirects and parameter discovery
+- [x] **0.15** Path traversal, open redirects and parameter discovery
 - [ ] **0.16** Crawling, endpoint extraction, fingerprinting, JWT and GraphQL
 - [ ] **1.0** Maintainer-reviewed adapters
 
@@ -569,7 +596,7 @@ Not in Docker mode. Runs happen on internal networks with no route out
 and no route to the host, and Touchstone checks both before starting a
 tool.
 
-**Is it safe to run a tool I don't trust?**
+**Is it safe to run a tool I dont trust?**
 That's what it's built for. The tool can't reach the host or the
 internet, can't write outside its output folder, runs without root or
 capabilities, and can't trick Touchstone into reading host files.

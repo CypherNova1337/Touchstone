@@ -86,8 +86,8 @@ each one is a container at that address.
 A name the tool reports is graded like this:
 
 - **found**: in the expected list
-- **neutral**: a seed, in `ignore`, or a real name you didn't list as expected
-- **wrong**: anything else, tagged as `wildcard`, `hijacked`, `nonexistent` or `out-of-scope`
+- neutral: a seed, in `ignore`, or a real name you didn't list as expected
+- wrong: anything else, tagged as `wildcard`, `hijacked`, `nonexistent` or `out-of-scope`
 
 A real name exists on its own (not only through a wildcard) and resolves
 to an address. Use `ignore` for real names no tool could tell apart from
@@ -581,3 +581,65 @@ self-test probes read to prove an injection.
 The template engines are downloaded once, checked against pinned hashes
 and cached; like SQL worlds, these worlds need Docker for `selftest` and
 `serve`.
+
+## Path traversal and file inclusion worlds
+
+An `lfi` host builds a path as `base + value + suffix` and reads it from
+a make-believe filesystem: `/etc/passwd`, `/proc/self/environ`, an
+Apache log, a PHP app under `/var/www/html` with a `config.php` holding
+the world's flag, and a docs app under `/srv/app`. Nothing on the
+machine running the range is ever opened.
+
+```yaml
+endpoints:
+  - {path: /download, param: file, value: guide.txt, base: /srv/app/docs/, errors: verbose}
+  - {path: /view.php, param: p, value: pages/about, engine: php, suffix: .php}
+```
+
+| Option | Effect |
+|---|---|
+| `engine` | `plain` returns the file; `php` behaves like `include()`: PHP files run, others print, `php://filter` returns source, remote and `data:` wrappers are off |
+| `filter` | `strip` removes `../` once, `reject` refuses `..`, `basename` keeps the file name, `allowlist` only opens files in the base directory |
+| `decode` | the app URL-decodes the value a second time, after the filter |
+| `errors` | `verbose` shows PHP's warnings or Node's ENOENT, `generic` a 404, `none` an empty page |
+
+A page is injectable unless it keeps the file name, uses an allowlist, or
+refuses `..` for a value appended to a directory without decoding it
+again. A `.php` suffix doesn't make a page safe: `php://filter` still
+reads source when the value comes first, and traversal still reaches
+other PHP files when it doesn't.
+
+## Open redirect worlds
+
+A `redir` host sends you on to its parameter by a 302 (`redirect:
+header`, the default), a meta refresh or a script. `filter` is the
+check it makes first; anything that fails it goes to `/`:
+
+| Filter | Check | Injectable |
+|---|---|---|
+| `none` | none | yes |
+| `slash` | starts with `/` | yes: `//evil.test` |
+| `contains` | contains the site's domain | yes: `https://evil.test/?shop.test` |
+| `suffix` | host ends with the site's domain | yes: `evilshop.test` |
+| `relative` | a path on this site, with no `//`, backslash or control characters | no |
+| `allowlist` | `http(s)` to the site's own host exactly | no |
+| `fixed` | ignores the parameter | no |
+
+## Parameter discovery worlds
+
+A `params` host's pages read their visible parameter and quietly some
+`hidden` ones, each with an effect when set: `reflect` prints it,
+`content` adds a block, `status` answers 403, `header` adds a response
+header and `redirect` sends you to the login page.
+
+```yaml
+endpoints:
+  - {path: /order, param: id, value: "1042", hidden: [debug content, format header]}
+  - {path: /search, param: q, value: tent, echo: true, hidden: [template content]}
+```
+
+`echo: true` prints the whole query string back, so every name looks
+like it does something; `noise: true` adds a random token and a rotating
+banner, so no two responses are alike. Answers are the hidden
+parameters; the visible one, any parameter on an echoing page that it
+doesn't really read, and anything the page never reads are wrong.

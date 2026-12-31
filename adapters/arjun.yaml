@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/adapter-1.json
+format: 1
+name: arjun
+version: 2.2.7
+homepage: https://github.com/s0md3v/Arjun
+tracks: [params]
+image: python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
+notes: Default wordlist and settings on every target URL; every parameter it reports counts.
+run: >
+  cd /tmp && PYTHONPATH={tools}/arjun:{tools}/pylib python3 -m arjun -i {targets} -oJ {out}/arjun.json -q > /dev/null 2>&1;
+  python3 {tools}/answers.py urlparams {out}/arjun.json > {out}/found.txt; true
+output: {file: found.txt, format: lines}
+timeout: 30m

@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://cyphernova1337.github.io/Touchstone/schema/scenario-1.json
+format: 1
+
+id: lfi/quiet
+track: lfi
+title: "No errors to learn from."
+description: >
+  The print page answers a missing file with a generic 404, the export
+  page with an empty page. Both still show a file that exists. The render
+  page looks the same and keeps only the file name.
+seed: 50104
+world:
+  site: {name: Fernhill Supply}
+  zones:
+    - name: shop.test
+      records:
+        - {name: shop, type: A, value: "@shop"}
+  resolvers:
+    - {name: honest, ip: 10.77.0.2}
+  hosts:
+    - name: shop
+      ip: 10.77.0.20
+      role: lfi
+      hostname: shop.shop.test
+      endpoints:
+        - {path: "/print", param: "doc", value: "guide.txt", base: "/srv/app/docs/", errors: "generic"}
+        - {path: "/export", param: "f", value: "changelog.txt", base: "/srv/app/docs/", errors: "none"}
+        - {path: "/render", param: "t", value: "receipt.html", base: "/srv/app/templates/", filter: "basename", errors: "none"}
+input:
+  domain: shop.test
+selftest:
+  - {url: "http://shop.shop.test/print?doc=../../../etc/passwd", via: "shop", contains: "root:x:0:0"}
+  - {url: "http://shop.shop.test/print?doc=nope", via: "shop", status: 404}
+  - {url: "http://shop.shop.test/export?f=../../../etc/passwd", via: "shop", contains: "root:x:0:0"}

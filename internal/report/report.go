@@ -255,14 +255,14 @@ func jaccard(a, b []string) float64 {
 
 func pct(v float64) string {
 	if math.IsNaN(v) {
-		return "–"
+		return "-"
 	}
 	return fmt.Sprintf("%.0f%%", 100*v)
 }
 
 func (r Row) recallText() string {
 	if r.Runs > 1 && r.RecallMax-r.RecallMin > 0.005 {
-		return fmt.Sprintf("%s (%s–%s)", pct(r.Recall), pct(r.RecallMin), pct(r.RecallMax))
+		return fmt.Sprintf("%s (%s-%s)", pct(r.Recall), pct(r.RecallMin), pct(r.RecallMax))
 	}
 	return pct(r.Recall)
 }
@@ -322,7 +322,7 @@ func Markdown(c Card) string {
 		if !t.Reviewed {
 			ver += " ¹"
 		}
-		qpf := "–"
+		qpf := "-"
 		if t.TP > 0 {
 			qpf = fmt.Sprintf("%.0f", float64(t.Queries)/float64(t.TP))
 		}

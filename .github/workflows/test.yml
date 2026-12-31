@@ -75,6 +75,10 @@ jobs:
           ./touchstone run -q -tool adapters/dalfox.yaml -scenario scenarios/xss/01-basic.yaml -out results/ci/xss -fail-under precision=1,recall=1
           ./touchstone run -q -tool adapters/sstimap.yaml -scenario scenarios/ssti/01-jinja2.yaml -out results/ci/ssti -fail-under precision=1,recall=1
           ./touchstone run -q -tool adapters/commix.yaml -scenario scenarios/cmdi/01-basic.yaml -out results/ci/cmdi -fail-under precision=1,recall=1
+      - name: Path traversal, redirect and parameter tracks, smoke tests
+        run: |
+          ./touchstone run -q -tool adapters/location-check.yaml -scenario scenarios/redir/01-basic.yaml -out results/ci/redir -fail-under precision=1,recall=1
+          ./touchstone run -q -tool adapters/paramvoid.yaml -scenario scenarios/params/01-basic.yaml -out results/ci/params -fail-under precision=1,recall=1
       - name: SQL injection track, smoke test
         run: ./touchstone run -q -tool adapters/sqlmap.yaml -scenario scenarios/sqli/01-basic.yaml -out results/ci/sqli -fail-under precision=1,recall=1
       - name: Patterns track, GF_Patterns
