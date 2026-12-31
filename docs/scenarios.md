@@ -86,8 +86,8 @@ each one is a container at that address.
 A name the tool reports is graded like this:
 
 - **found**: in the expected list
-- **neutral**: a seed, in `ignore`, or a real name you didn't list as expected
-- **wrong**: anything else, tagged as `wildcard`, `hijacked`, `nonexistent` or `out-of-scope`
+- neutral: a seed, in `ignore`, or a real name you didn't list as expected
+- wrong: anything else, tagged as `wildcard`, `hijacked`, `nonexistent` or `out-of-scope`
 
 A real name exists on its own (not only through a wildcard) and resolves
 to an address. Use `ignore` for real names no tool could tell apart from

@@ -102,45 +102,45 @@ arrives.
   knows which of those names are real.
 - **The hard cases are the normal cases.** Real resolver lists contain
   hijackers and dead servers. Real zones have nested and rotating
-  wildcards. A tool that only works on clean DNS doesn't work.
+  wildcards. A tool that only works on clean DNS doesnt work.
 - **Silent failure is the worst kind.** A crash gets fixed. A tool that
   exits 0 with half the results can go unnoticed for years.
 
 ## Features
 
-- **Sealed, hardened runs.** Every run gets its own internal Docker
+- Sealed, hardened runs. Every run gets its own internal Docker
   network that the host has no address on. Tools run as `nobody` with no
   capabilities, a read-only filesystem and hard resource limits, and a
   hostile-tool test in CI proves none of it can be escaped. See
   [SECURITY.md](SECURITY.md).
-- **Worlds that check themselves.** Each scenario carries probes that run
+- Worlds that check themselves. Each scenario carries probes that run
   before any tool is scored. A broken world is skipped, never graded.
 - **Grading from the world itself.** The answer key is computed from the
   zone data with proper RFC 4592 wildcard rules, so it can't drift from
   what the resolvers actually served.
 - **Wrong answers by cause:** wildcard noise, hijacked NXDOMAIN, names
   with no address, names that don't exist, names outside the target.
-- **Silent-failure detection**, off-target query counting and queries
+- Silent-failure detection, off-target query counting and queries
   per find, from the resolvers' own logs.
-- **Repeats, reseeding and stability.** Run every pair N times, with the
+- Repeats, reseeding and stability. Run every pair N times, with the
   same or fresh seeded labels, and see how much a tool's answers wander.
   Reseeded runs also shuffle every host's address.
 - **Holdout seeds.** `-holdout KEYFILE` derives every world's seed from a
   secret key, so published scores come from worlds no tool has seen.
-- **A scorecard site per release.** `touchstone site` turns any results
+- A scorecard site per release. `touchstone site` turns any results
   folder into a board of every tool on every track, a precision/recall
   chart and leaderboard per track, and SVG badges for tool authors.
-- **Traffic traces and explanations.** Every query and request is
+- Traffic traces and explanations. Every query and request is
   recorded; `touchstone explain` says why each answer was wrong or missed.
-- **Fuzzed.** Everything that reads input from a tool, a scenario or a
+- Fuzzed. Everything that reads input from a tool, a scenario or a
   results folder is fuzz-tested, in CI on every push.
-- **Versioned formats with schemas.** Scenarios, adapters, results and
+- Versioned formats with schemas. Scenarios, adapters, results and
   scorecards carry a format number and a published JSON Schema, and
   `touchstone lint` checks files before they're used. See
   [docs/formats.md](docs/formats.md).
-- **Parallel when you want it.** `-parallel 6` gives each
+- Parallel when you want it. `-parallel 6` gives each
   worker its own /24, so 252 runs take a little over two minutes.
-- **Scorecards in Markdown, HTML and JSON**, `diff` between any two runs,
+- Scorecards in Markdown, HTML and JSON, `diff` between any two runs,
   `-fail-under` gates, and a GitHub Action for tool authors.
 - **Re-grade old runs** with `report -rescore` when scoring rules improve.
   Raw output is always kept.
@@ -481,7 +481,7 @@ is real.
 
 Each adapter is a short YAML file that says how to start the tool and
 where its answers end up, using the settings the tool's own docs
-recommend. If you maintain one of these and think it's being run wrong,
+recommend. If you maintain one of these and think its being run wrong,
 open an issue: the point is to measure tools fairly. Adding a tool is
 covered in [docs/adapters.md](docs/adapters.md).
 
@@ -491,7 +491,7 @@ covered in [docs/adapters.md](docs/adapters.md).
 |---|---|
 | Precision | How many reported names are real |
 | Recall | How many real names were reported |
-| Wrong, by cause | DNS: wildcard, hijacked, no-address, nonexistent, out-of-scope. Web: the decoy's kind (lookalike, redirect, cors-strict, reflect, …). Exposures: the catch-all that fooled it. Takeovers: claimed, quote, look-alike 404. Secrets: which decoy, or not a secret at all |
+| Wrong, by cause | DNS: wildcard, hijacked, no-address, nonexistent, out-of-scope. Web: the decoy's kind (lookalike, redirect, cors-strict, reflect, ...). Exposures: the catch-all that fooled it. Takeovers: claimed, quote, look-alike 404. Secrets: which decoy, or not a secret at all |
 | Silent failures | Exited cleanly with nothing to show while there was something to find, or never sent a query |
 | Queries per find | Total queries the resolvers saw ÷ real names found |
 | Off-target queries | Queries for names outside the target domain |
@@ -599,7 +599,7 @@ Not in Docker mode. Runs happen on internal networks with no route out
 and no route to the host, and Touchstone checks both before starting a
 tool.
 
-**Is it safe to run a tool I don't trust?**
+**Is it safe to run a tool I dont trust?**
 That's what it's built for. The tool can't reach the host or the
 internet, can't write outside its output folder, runs without root or
 capabilities, and can't trick Touchstone into reading host files.

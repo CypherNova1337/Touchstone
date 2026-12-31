@@ -521,7 +521,7 @@ func sample(set map[string]bool, n int) string {
 
 func pct(v float64) string {
 	if math.IsNaN(v) {
-		return "–"
+		return "-"
 	}
 	return fmt.Sprintf("%.0f%%", v*100)
 }

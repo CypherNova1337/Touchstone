@@ -385,7 +385,7 @@ of both:
 - `-repeat N` and `-reseed`: repeat every pair, optionally with fresh
   seeded labels each time. Scorecards show the recall range across runs
   and a stability score for runs that shared a seed.
-- `-fail-under precision=…,recall=…,f1=…` exits 3 when a tool falls short.
+- `-fail-under precision=...,recall=...,f1=...` exits 3 when a tool falls short.
 - `touchstone diff OLD NEW` lists what got better or worse between two
   result folders and exits 3 on regressions.
 - Scorecards are now written as Markdown, HTML and JSON.

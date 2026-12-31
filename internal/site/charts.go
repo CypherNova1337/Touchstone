@@ -183,7 +183,7 @@ func scatter(c report.Card) []point {
 
 func pct(v float64) string {
 	if math.IsNaN(v) {
-		return "–"
+		return "-"
 	}
 	return fmt.Sprintf("%.0f%%", v*100)
 }
@@ -203,7 +203,7 @@ func badge(label string, f1 float64) string {
 	left := "touchstone " + label
 	right := "F1 " + fmt.Sprintf("%.2f", f1)
 	if math.IsNaN(f1) {
-		right = "F1 –"
+		right = "F1 -"
 	}
 	bg, ink := badgeColors[2].bg, badgeColors[2].text
 	for _, c := range badgeColors {

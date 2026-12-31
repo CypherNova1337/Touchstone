@@ -89,7 +89,7 @@ value. It matches when it is:
 - the value written the way it appears in the file, escaped once inside
   a JavaScript string or twice inside a source map,
 - the same after removing whitespace and escaped newlines,
-- a redacted form like `AKIA…MNOP (len 20)`: the same first and last
+- a redacted form like `AKIA...MNOP (len 20)`: the same first and last
   characters, and the same length.
 
 One report can match several values, such as an AWS key ID printed
@@ -192,9 +192,9 @@ every run and scenario before dividing. A world with 20 real names counts
 twice as much as one with 10, which matches how a tool behaves on a real
 target better than averaging per-scenario percentages.
 
-Precision is shown as `–` when a tool reported nothing at all. That's
+Precision is shown as `-` when a tool reported nothing at all. That's
 not 0% precision (it made no mistakes) and not 100% (it made no claims).
-A `-fail-under precision=…` gate treats it as a failure.
+A `-fail-under precision=...` gate treats it as a failure.
 
 ## Repeats and seeds
 
