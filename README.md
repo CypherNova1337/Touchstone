@@ -22,41 +22,33 @@
 
 ---
 
-A touchstone is the dark stone people used to rub gold against to see if
-it was real. This one does that for recon tools.
+A touchstone is the dark stone people used to rub gold on to check if it
+was real. This one does that for security tools.
 
-Recon tools fail quietly. A subdomain brute-forcer that misses wildcard
-DNS hands you 500 hostnames that don't exist. One that treats a rate
-limit as "no such host" just finds less, and nothing tells you. Comparing
-tools by how many names they report on a live target rewards the noisiest
-one.
+I built it because I kept running into the same problem. Two subdomain
+tools on the same target give you two different lists, and there's no way
+to know which one is right. The usual answer is to count results, which
+just rewards whichever tool is noisiest. A brute-forcer that falls for
+wildcard DNS "finds" 500 hosts that don't exist. One that reads a rate
+limit as "no such host" quietly finds less. Neither one tells you.
 
-Touchstone builds small fake worlds where every answer is known in
-advance. For subdomain tools: zones with wildcards, CNAME chains and
-IPv6-only hosts, served by resolvers that lie, drop packets, rate-limit
-or only speak TCP. For origin finders: a site behind a CDN front, its
-real origin hidden among look-alike shops, redirectors, wildcard-cert
-boxes and tarpits. For blind SSRF scanners: an interactsh-compatible
-collector, backends that call back over DNS or HTTP (some only after a
-delay), and decoys that reflect payloads or redirect the scanner into
-calling itself. For misconfiguration scanners: APIs with broken CORS
-checks next to ones that only look broken, redirect parameters that
-split responses, and proxies that drop headers when asked. For secret
-scanners: 3 MB single-line bundles and source maps with live-format keys
-buried among example keys, hashes and placeholders. For gf pattern
-collections: corpora where every line is known to be a match or a near
-miss. For exposure scanners: real .git folders, .env files, phpinfo and
-actuator endpoints behind servers that answer 200 to everything. For
-takeover scanners: dangling CNAMEs to GitHub Pages, S3, Surge and Read
-the Docs, next to error pages that only look unclaimed. Touchstone runs a
-tool inside each world on a sealed Docker network, grades every answer,
-and tells you exactly what it got wrong and why.
+So Touchstone builds small fake worlds where every answer is known ahead
+of time, runs a tool inside each one on a sealed Docker network, and
+grades every answer. The worlds are full of the stuff that breaks tools in
+real life: resolvers that lie or drop packets, CDN origins hidden behind
+look-alikes, pages that only look vulnerable, a real MariaDB and real
+template engines for the injection tracks, and so on. There are 20 tracks
+now, from DNS recon through SQLi, XSS, LFI and the rest, all listed
+[below](#scenarios).
+
+When a tool gets something wrong it tells you why, down to the exact
+request.
 
 <p align="center">
   <img src="docs/assets/site.png" alt="The Touchstone scorecard site: stats, and a board of every tool's F1 on every track" width="860">
 </p>
 
-<p align="center"><sub>The scorecard every release publishes at <a href="https://cyphernova1337.github.io/Touchstone/">cyphernova1337.github.io/Touchstone</a>: 27 tools, 70 worlds, holdout seeds, and the F1 of every tool on every track.</sub></p>
+<p align="center"><sub>Every release publishes the full scorecard at <a href="https://cyphernova1337.github.io/Touchstone/">cyphernova1337.github.io/Touchstone</a>, scored on holdout seeds.</sub></p>
 
 ## Why did it get that wrong?
 
@@ -96,15 +88,20 @@ arrives.
 
 ## Why
 
-- **There's no answer key for recon.** Code scanners have the OWASP
-  Benchmark and secret scanners have CredData. Subdomain tools get
-  compared by counting finds on someone's live domain, where nobody
-  knows which of those names are real.
-- **The hard cases are the normal cases.** Real resolver lists contain
-  hijackers and dead servers. Real zones have nested and rotating
-  wildcards. A tool that only works on clean DNS doesnt work.
-- **Silent failure is the worst kind.** A crash gets fixed. A tool that
-  exits 0 with half the results can go unnoticed for years.
+Code scanners have the OWASP Benchmark. Secret scanners have CredData.
+Recon and attack tools mostly get judged by how much they find on
+somebody's live target, where nobody actually knows the right answer.
+
+And the cases that break tools aren't rare. Public resolver lists are full
+of hijackers and dead servers, real zones have wildcards, real apps have
+filters that half work. A tool that only works on a clean setup doesnt
+really work. The worst part is a crash gets noticed and fixed, but a tool
+that exits 0 with half the results can go unnoticed for years.
+
+It's already caught real bugs in tools, mine included. SmartSQL was
+flagging parameterized queries as injectable, paramvoid was reporting the
+parameter that was already in the URL, LFI-Machine missed includes that
+add `.php` themselves. All found here and fixed.
 
 ## Features
 
@@ -115,17 +112,17 @@ arrives.
   [SECURITY.md](SECURITY.md).
 - Worlds that check themselves. Each scenario carries probes that run
   before any tool is scored. A broken world is skipped, never graded.
-- **Grading from the world itself.** The answer key is computed from the
+- Grading from the world itself. The answer key is computed from the
   zone data with proper RFC 4592 wildcard rules, so it can't drift from
   what the resolvers actually served.
-- **Wrong answers by cause:** wildcard noise, hijacked NXDOMAIN, names
+- Wrong answers by cause: wildcard noise, hijacked NXDOMAIN, names
   with no address, names that don't exist, names outside the target.
 - Silent-failure detection, off-target query counting and queries
   per find, from the resolvers' own logs.
 - Repeats, reseeding and stability. Run every pair N times, with the
   same or fresh seeded labels, and see how much a tool's answers wander.
   Reseeded runs also shuffle every host's address.
-- **Holdout seeds.** `-holdout KEYFILE` derives every world's seed from a
+- Holdout seeds. `-holdout KEYFILE` derives every world's seed from a
   secret key, so published scores come from worlds no tool has seen.
 - A scorecard site per release. `touchstone site` turns any results
   folder into a board of every tool on every track, a precision/recall
@@ -142,7 +139,7 @@ arrives.
   worker its own /24, so 252 runs take a little over two minutes.
 - Scorecards in Markdown, HTML and JSON, `diff` between any two runs,
   `-fail-under` gates, and a GitHub Action for tool authors.
-- **Re-grade old runs** with `report -rescore` when scoring rules improve.
+- Re-grade old runs with `report -rescore` when scoring rules improve.
   Raw output is always kept.
 
 ## Quick start
